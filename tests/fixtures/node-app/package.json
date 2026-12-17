@@ -1,0 +1,1 @@
+{"name":"fixture","packageManager":"pnpm@9.0.0","scripts":{"test":"vitest run","lint":"eslint .","build":"tsc"}}

@@ -1,0 +1,1 @@
+{"name":"claude-init-pro","owner":{"name":"claude-init-pro contributors"},"plugins":[{"name":"init-pro","source":"./","description":"Review-first project initialization."}]}

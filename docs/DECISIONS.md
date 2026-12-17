@@ -1,0 +1,8 @@
+# Decisões iniciais (propostas)
+
+- Nome do repositório `claude-init-pro`, plugin `init-pro`, skill `init`, distribuição pública desde o início (decisão do mantenedor).
+- Python >=3.11 por tomllib; biblioteca padrão em runtime; CI em três versões.
+- Preview 0.1.0-dev somente leitura; não simular apply. Separar detector/planner/applier/validator; a skill orquestra, não edita livremente o alvo.
+- Documentação do projeto em português; código e identificadores em inglês.
+- Não criar hooks ativos do próprio plugin, MCP ativo, agentes genéricos ou commands legados.
+- Licença, autor definitivo e versões Claude Code suportadas ficam para decisão antes da release. A identidade do manifesto é provisória.
