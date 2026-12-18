@@ -42,6 +42,13 @@ Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evo
 | M06A | [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15) Validação oficial e smoke test do plugin/marketplace em Linux e macOS | P0 | [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14), [#26](https://github.com/gleitoncampos/claude-init-pro/issues/26) |
 | M06B | [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16) Definir licença, política de contribuição e release v0.1.0 | P0 | [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15) |
 
+
+### Sequência de validação
+
+1. **Primeiro fluxo completo com Node.js.** Usar uma fixture descartável com `package.json`, lockfile, scripts de teste e formatter declarado. Detectar esses sinais sem executar scripts do projeto. O dry-run de `/init-pro:init` apresenta evidências e diffs para `CLAUDE.md`, rules, settings e hooks aplicáveis. Aplicar somente após aprovação do plano, com aprovação explícita para ativar hooks.
+2. **Validar reaplicação e recuperação na fixture Node.js.** A segunda execução, sem alterações no alvo, deve gerar zero diff. Interromper o apply durante a escrita e verificar que a recuperação preserva edições posteriores.
+3. **Completar a matriz da v0.1.0.** Após o fluxo Node.js, validar Python e projetos já configurados, rodar os testes adversariais e verificar a instalação pelo marketplace.
+
 ## v0.2.0 — Domínios e monorepos
 
 Épico: [#1](https://github.com/gleitoncampos/claude-init-pro/issues/1). Expandir stacks e artefatos condicionais sem comprometer os invariantes do MVP.
@@ -79,6 +86,7 @@ O smoke da preview em [#26](https://github.com/gleitoncampos/claude-init-pro/iss
 
 ## Portão de release MVP
 
+- Fluxo validado com Node.js, Python e fixtures de projetos já configurados.
 - Nenhum apply se a aprovação estiver ausente, adulterada ou desatualizada.
 - Após interrupção do apply, detectar a operação incompleta e permitir recuperação verificável que preserve edições posteriores.
 - Execução repetida após apply sem alterações gera zero diff; preservação de arquivos existentes e edições manuais.
