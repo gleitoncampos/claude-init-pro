@@ -6,20 +6,20 @@ Fonte de verdade técnica: [SPECIFICATION.md](SPECIFICATION.md), especialmente �
 
 - [x] Estrutura inicial do plugin, marketplace preliminar, detector e planner somente leitura.
 - [x] Fixtures e 11 testes unitários locais aprovados no bootstrap.
-- [x] Workflow de CI configurado (execução remota deve ser verificada).
+- [x] Workflow de CI configurado para Python 3.11, 3.12 e 3.13.
 - [ ] MVP end-to-end; validação oficial no Claude Code ainda pendente.
 
 ## Planejamento por release
 
-Versões são alvos propostos, não releases publicadas. Sem datas ou responsáveis impostos. Os épicos são issues de acompanhamento com checklist; as tarefas têm critérios de aceite, dependências explícitas e Definition of Done. Acompanhe o estado atualizado no [backlog do GitHub](https://github.com/gleitoncampos/claude-init-pro/issues).
+As [milestones do GitHub](https://github.com/gleitoncampos/claude-init-pro/milestones) representam versões planejadas, ainda não publicadas. Sem datas ou responsáveis impostos. Os épicos são issues de acompanhamento com checklist; as tarefas têm critérios de aceite, dependências explícitas e Definition of Done. Acompanhe o estado atualizado no [backlog do GitHub](https://github.com/gleitoncampos/claude-init-pro/issues).
 
 | Marco | Épico | Tarefas | Objetivo |
 |---|---|---:|---|
-| v0.1.0 — MVP seguro e determinístico | [#2](https://github.com/gleitoncampos/claude-init-pro/issues/2) | 13 | Entregar um fluxo end-to-end seguro, com dry-run como padrão, apply explícito e validação oficial. |
-| v0.2.0 — Domínios e monorepos | [#1](https://github.com/gleitoncampos/claude-init-pro/issues/1) | 5 | Expandir stacks e artefatos condicionais sem comprometer os invariantes do MVP. |
-| v0.3.0 — Manutenção contínua | [#3](https://github.com/gleitoncampos/claude-init-pro/issues/3) | 4 | Manter e atualizar configurações, melhorar usabilidade e consolidar distribuição pública. |
+| [v0.1.0 — MVP seguro e determinístico](https://github.com/gleitoncampos/claude-init-pro/milestone/1) | [#2](https://github.com/gleitoncampos/claude-init-pro/issues/2) | 13 | Entregar um fluxo end-to-end seguro, com dry-run como padrão, apply explícito e validação oficial. |
+| [v0.2.0 — Domínios e monorepos](https://github.com/gleitoncampos/claude-init-pro/milestone/2) | [#1](https://github.com/gleitoncampos/claude-init-pro/issues/1) | 5 | Expandir stacks e artefatos condicionais sem comprometer os invariantes do MVP. |
+| [v0.3.0 — Manutenção contínua](https://github.com/gleitoncampos/claude-init-pro/milestone/3) | [#3](https://github.com/gleitoncampos/claude-init-pro/issues/3) | 4 | Manter e atualizar configurações, melhorar usabilidade e consolidar distribuição pública. |
 
-Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evolução planeada. Todas as entregas do gate precisam estar concluídas para fechar seu épico, salvo mudança explícita de escopo. Dependências efetivas em cada issue. Desenvolvimento: branches curtas, PR vinculado, testes e revisão adversarial; não aplicar configurações no alvo sem aprovação do plano.
+Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evolução planeada. Todas as entregas do gate precisam estar concluídas para fechar seu épico, salvo mudança explícita de escopo. Dependências efetivas em cada issue. Toda aplicação de configurações no alvo exige aprovação do plano.
 
 ## v0.1.0 — MVP seguro e determinístico
 
@@ -64,6 +64,12 @@ Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evo
 | F3C | [#24](https://github.com/gleitoncampos/claude-init-pro/issues/24) Guias e fluxo de migração de configurações legadas | P2 | [#22](https://github.com/gleitoncampos/claude-init-pro/issues/22) |
 | F3D | [#25](https://github.com/gleitoncampos/claude-init-pro/issues/25) Distribuição pública estável, compatibilidade e manutenção | P1 | [#23](https://github.com/gleitoncampos/claude-init-pro/issues/23), [#24](https://github.com/gleitoncampos/claude-init-pro/issues/24) |
 
+## Critérios de conclusão por fase
+
+- **v0.1.0** exige o cumprimento integral do [portão de release do MVP](#portão-de-release-mvp).
+- **v0.2.0** depende do MVP estável. As fixtures de infraestrutura e monorepo devem produzir snapshots estáveis e preservar a idempotência. Rules, agentes e skills exigem evidências. MCP e o hook Stop exigem adesão explícita. Verificar ausência de segredos literais no MCP, limite de tempo do hook e relatório pós-geração.
+- **v0.3.0** depende da conclusão da v0.2.0. Verificar diffs mínimos em check/update, preservação de edições manuais, testes e documentação dos três perfis, migração sem perdas e instalação limpa pelo marketplace. Registrar a compatibilidade testada e manter a telemetria desativada por padrão.
+
 ## Caminho crítico inicial
 
 [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4) Contrato → [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) Inventário → [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6) e [#7](https://github.com/gleitoncampos/claude-init-pro/issues/7) Detectores → [#8](https://github.com/gleitoncampos/claude-init-pro/issues/8) e [#9](https://github.com/gleitoncampos/claude-init-pro/issues/9) Templates → [#10](https://github.com/gleitoncampos/claude-init-pro/issues/10) Planner → [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) Apply → [#13](https://github.com/gleitoncampos/claude-init-pro/issues/13) e [#12](https://github.com/gleitoncampos/claude-init-pro/issues/12) Hooks → [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14) Testes adversariais → [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15) Validação real → [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16) Release MVP.
@@ -77,6 +83,10 @@ Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evo
 - Testes unitários, snapshots, adversariais e CI aprovados; validar plugin real e conferir /context, /permissions, /hooks, /mcp e doctor.
 - Verificar incertezas registradas na especificação, documentar riscos residuais, licença escolhida pelo mantenedor e versão mínima testada.
 
-## Milestones nativas do GitHub
+## Governança do desenvolvimento
 
-Os três marcos de release acima são os títulos propostos para milestones nativas, sem datas de vencimento. Os épicos servem de acompanhamento independente. A associação nativa pode ser conferida na [página de milestones](https://github.com/gleitoncampos/claude-init-pro/milestones); cada tarefa pertence ao marco do respectivo épico.
+- Use uma branch curta por issue e vincule o pull request à issue correspondente.
+- Exija testes automatizados aprovados e revisão adversarial antes do merge. Nunca faça merge automático de código sem validação.
+- Siga Conventional Commits, atualize o [changelog](../CHANGELOG.md) quando aplicável e adote SemVer nas releases.
+- Nunca versione credenciais ou segredos. Siga o [modelo de ameaças](SECURITY.md).
+- A escolha da licença permanece pendente de decisão do mantenedor.
