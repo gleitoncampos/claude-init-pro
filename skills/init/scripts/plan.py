@@ -2,10 +2,11 @@
 from __future__ import annotations
 import argparse
 import difflib
-import hashlib
 import json
 from pathlib import Path
 from string import Template
+
+from contract import SCHEMA_VERSION, with_plan_hash
 from detect import detect
 
 
@@ -29,9 +30,13 @@ def plan(root: Path) -> dict:
             actions.append({"action": "propose_create", "path": "CLAUDE.md", "diff": diff})
     for p in (".claude/settings.json", ".claude/rules/", ".claude/hooks/", ".mcp.json"):
         actions.append({"action": "deferred", "path": p, "reason": "Not implemented in the read-only preview."})
-    result = {"schema_version": 1, "mode": "dry-run", "apply_available": False, "inventory": inventory, "actions": actions}
-    result["plan_sha256"] = hashlib.sha256(json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
-    return result
+    return with_plan_hash({
+        "schema_version": SCHEMA_VERSION,
+        "mode": "dry-run",
+        "apply_available": False,
+        "inventory": inventory,
+        "actions": actions,
+    })
 
 
 def main():
