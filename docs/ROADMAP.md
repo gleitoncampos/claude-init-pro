@@ -15,7 +15,7 @@ As [milestones do GitHub](https://github.com/gleitoncampos/claude-init-pro/miles
 
 | Marco | Épico | Tarefas | Objetivo |
 |---|---|---:|---|
-| [v0.1.0 — MVP seguro e determinístico](https://github.com/gleitoncampos/claude-init-pro/milestone/1) | [#2](https://github.com/gleitoncampos/claude-init-pro/issues/2) | 14 | Entregar um fluxo end-to-end seguro, com dry-run como padrão, apply explícito e validação oficial. |
+| [v0.1.0 — MVP seguro e determinístico](https://github.com/gleitoncampos/claude-init-pro/milestone/1) | [#2](https://github.com/gleitoncampos/claude-init-pro/issues/2) | 16 | Entregar um fluxo end-to-end seguro, com dry-run como padrão, apply explícito e validação oficial. |
 | [v0.2.0 — Domínios e monorepos](https://github.com/gleitoncampos/claude-init-pro/milestone/2) | [#1](https://github.com/gleitoncampos/claude-init-pro/issues/1) | 5 | Expandir stacks e artefatos condicionais sem comprometer os invariantes do MVP. |
 | [v0.3.0 — Manutenção contínua](https://github.com/gleitoncampos/claude-init-pro/milestone/3) | [#3](https://github.com/gleitoncampos/claude-init-pro/issues/3) | 4 | Manter e atualizar configurações, melhorar usabilidade e consolidar distribuição pública. |
 
@@ -28,26 +28,28 @@ Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evo
 | ID | Issue / entrega | Prioridade | Depende de |
 |---|---|---|---|
 | M00 | [#26](https://github.com/gleitoncampos/claude-init-pro/issues/26) Smoke antecipado da preview no Claude Code | P0 | — |
+| M00B | [#28](https://github.com/gleitoncampos/claude-init-pro/issues/28) Decidir licença e identidade da primeira release | P0 | — |
 | M01A | [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4) Contrato de inventário e plano versionado | P0 | — |
 | M01B | [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) Inventário seguro de Git e filesystem | P0 | [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4) |
-| M01C | [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6) Detectores Node.js, Python e comandos declarados | P0 | [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4), [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) |
+| M01C | [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6) Detectar Node.js e comandos declarados | P0 | [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4), [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) |
 | M01D | [#7](https://github.com/gleitoncampos/claude-init-pro/issues/7) Detectar CI, convenções e instruções de agentes existentes | P0 | [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4), [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) |
+| M01E | [#27](https://github.com/gleitoncampos/claude-init-pro/issues/27) Detecção Python e validação da cobertura genérica | P0 | [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4), [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) |
 | M02A | [#8](https://github.com/gleitoncampos/claude-init-pro/issues/8) Templates essenciais e conteúdo semântico com evidências | P0 | [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6), [#7](https://github.com/gleitoncampos/claude-init-pro/issues/7) |
 | M02B | [#9](https://github.com/gleitoncampos/claude-init-pro/issues/9) Templates de settings e política de permissões conservadora | P0 | [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6), [#7](https://github.com/gleitoncampos/claude-init-pro/issues/7) |
 | M03 | [#10](https://github.com/gleitoncampos/claude-init-pro/issues/10) Planner: diffs, merge conservador e idempotência | P0 | [#8](https://github.com/gleitoncampos/claude-init-pro/issues/8), [#9](https://github.com/gleitoncampos/claude-init-pro/issues/9) |
 | M04 | [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) Apply transacional, backup, validação e recuperação após falha ou interrupção | P0 | [#10](https://github.com/gleitoncampos/claude-init-pro/issues/10) |
 | M05A | [#13](https://github.com/gleitoncampos/claude-init-pro/issues/13) Hook guard PreToolUse opt-in por plano | P1 | [#9](https://github.com/gleitoncampos/claude-init-pro/issues/9), [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) |
 | M05B | [#12](https://github.com/gleitoncampos/claude-init-pro/issues/12) Hook de formatação PostToolUse condicionado a formatter | P1 | [#7](https://github.com/gleitoncampos/claude-init-pro/issues/7), [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) |
-| M07 | [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14) Suite de regressão, snapshots e segurança adversarial | P0 | [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11), [#13](https://github.com/gleitoncampos/claude-init-pro/issues/13), [#12](https://github.com/gleitoncampos/claude-init-pro/issues/12) |
+| M07 | [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14) Suite de regressão, snapshots e segurança adversarial | P0 | [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11), [#13](https://github.com/gleitoncampos/claude-init-pro/issues/13), [#12](https://github.com/gleitoncampos/claude-init-pro/issues/12), [#27](https://github.com/gleitoncampos/claude-init-pro/issues/27) |
 | M06A | [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15) Validação oficial e smoke test do plugin/marketplace em Linux e macOS | P0 | [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14), [#26](https://github.com/gleitoncampos/claude-init-pro/issues/26) |
-| M06B | [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16) Definir licença, política de contribuição e release v0.1.0 | P0 | [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15) |
+| M06B | [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16) Preparar documentação e publicar v0.1.0 | P0 | [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15), [#28](https://github.com/gleitoncampos/claude-init-pro/issues/28) |
 
 
 ### Sequência de validação
 
-1. **Primeiro fluxo completo com Node.js.** Usar uma fixture descartável com `package.json`, lockfile, scripts de teste e formatter declarado. Detectar esses sinais sem executar scripts do projeto. O dry-run de `/init-pro:init` apresenta evidências e diffs para `CLAUDE.md`, rules, settings e hooks aplicáveis. Aplicar somente após aprovação do plano, com aprovação explícita para ativar hooks.
-2. **Validar reaplicação e recuperação na fixture Node.js.** A segunda execução, sem alterações no alvo, deve gerar zero diff. Interromper o apply durante a escrita e verificar que a recuperação preserva edições posteriores.
-3. **Completar a matriz da v0.1.0.** Após o fluxo Node.js, validar Python e projetos já configurados, rodar os testes adversariais e verificar a instalação pelo marketplace.
+1. **Primeiro fluxo completo com Node.js.** O aceite da [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6) libera templates e settings. Usar uma fixture descartável com `package.json`, lockfile, scripts de teste e formatter declarado. Detectar esses sinais sem executar scripts do projeto. O dry-run de `/init-pro:init` apresenta evidências e diffs para `CLAUDE.md`, rules, settings e hooks aplicáveis. Aplicar somente após aprovação do plano, com aprovação explícita para ativar hooks.
+2. **Validar reaplicação e recuperação na fixture Node.js.** Verificar os artefatos e mudanças esperadas na primeira aplicação. Na segunda execução, sem alterações no alvo, exigir zero mudanças pendentes e zero conflitos. Cobrir formatter declarado e recusa de ativação do hook. Interromper o apply durante a escrita e verificar que a recuperação preserva edições posteriores.
+3. **Completar a matriz da v0.1.0.** Após o fluxo Node.js, validar a cobertura Python da [#27](https://github.com/gleitoncampos/claude-init-pro/issues/27) e projetos já configurados, rodar os testes adversariais e verificar a instalação pelo marketplace.
 
 ## v0.2.0 — Domínios e monorepos
 
@@ -80,14 +82,16 @@ Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evo
 
 ## Caminho crítico inicial
 
-O smoke da preview em [#26](https://github.com/gleitoncampos/claude-init-pro/issues/26) pode começar em paralelo à [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4). Seu resultado é pré-requisito da validação do MVP completo em [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15).
+A cobertura Python e genérica da [#27](https://github.com/gleitoncampos/claude-init-pro/issues/27) depende do contrato e do inventário e entra na matriz da [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14). A decisão de licença e identidade da [#28](https://github.com/gleitoncampos/claude-init-pro/issues/28) pode começar imediatamente e é pré-requisito da publicação na [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16).
+
+O smoke da preview em [#26](https://github.com/gleitoncampos/claude-init-pro/issues/26) pode começar em paralelo à [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4). Seu resultado é pré-requisito da validação do MVP completo em [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15). Ao concluir os primeiros templates, settings e hooks, validar cada artefato no Claude Code e registrar a versão e o resultado na issue correspondente. Repetir o fluxo integrado na validação do marketplace.
 
 [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4) Contrato → [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) Inventário → [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6) e [#7](https://github.com/gleitoncampos/claude-init-pro/issues/7) Detectores → [#8](https://github.com/gleitoncampos/claude-init-pro/issues/8) e [#9](https://github.com/gleitoncampos/claude-init-pro/issues/9) Templates → [#10](https://github.com/gleitoncampos/claude-init-pro/issues/10) Planner → [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) Apply → [#13](https://github.com/gleitoncampos/claude-init-pro/issues/13) e [#12](https://github.com/gleitoncampos/claude-init-pro/issues/12) Hooks → [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14) Testes adversariais → [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15) Validação real → [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16) Release MVP.
 
 ## Portão de release MVP
 
 - Fluxo validado com Node.js, Python e fixtures de projetos já configurados.
-- Nenhum apply se a aprovação estiver ausente, adulterada ou desatualizada.
+- A aprovação vincula a revisão do plano, o alvo, as precondições e a ativação de hooks. O hash canônico permanece portável. Recusar a aplicação antes de escrever se a aprovação for inválida ou pertencer a outro alvo, mesmo com conteúdo idêntico.
 - Após interrupção do apply, detectar a operação incompleta e permitir recuperação verificável que preserve edições posteriores.
 - Execução repetida após apply sem alterações gera zero diff; preservação de arquivos existentes e edições manuais.
 - Nenhum valor de segredo em logs, diffs ou arquivos gerados; nunca executar código durante detecção.
