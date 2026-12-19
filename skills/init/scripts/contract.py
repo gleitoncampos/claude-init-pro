@@ -6,7 +6,7 @@ import re
 
 SCHEMA_VERSION = 1
 PATH_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
-SELECTOR = re.compile(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\Z")
+SELECTOR = re.compile(r"(?:[A-Za-z0-9_-]+|@[A-Za-z0-9_-]+/[A-Za-z0-9_-]+)(?:\.(?:[A-Za-z0-9_-]+|@[A-Za-z0-9_-]+/[A-Za-z0-9_-]+))*\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
 
@@ -65,7 +65,7 @@ def validate_inventory(inventory: dict) -> None:
     for i, fact in enumerate(_array(inventory["facts"], "facts")):
         label = f"facts[{i}]"
         _fields(fact, {"kind", "value", "evidence", "confidence"}, label)
-        if fact["kind"] not in ("stack", "package_manager_signal", "project_signal"):
+        if fact["kind"] not in ("stack", "package_manager_signal", "project_signal", "formatter_signal"):
             raise ValueError(f"{label}.kind: unknown fact kind")
         _text(fact["value"], f"{label}.value")
         if fact["confidence"] != "declared":
