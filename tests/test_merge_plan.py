@@ -1,0 +1,103 @@
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE / "skills/init/scripts"))
+from merge import merge_discovery, merge_settings
+from plan import plan
+
+
+class MergePlanTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.write("package.json", '{"packageManager":"npm@10.2.0","scripts":{"test":"fixture"}}')
+
+    def write(self, path, text):
+        file = self.root / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+        return file
+
+    def actions(self, path):
+        return [action for action in plan(self.root)["actions"] if action["path"] == path]
+
+    def test_managed_markdown_previews_only_new_section(self):
+        original = "MANUAL_PRIVATE\n<!-- init-pro:begin discovery -->\nPREVIOUS_PRIVATE\n<!-- init-pro:end -->\nTAIL_PRIVATE\n"
+        file = self.write("CLAUDE.md", original)
+        [action] = self.actions("CLAUDE.md")
+        self.assertEqual(action["action"], "propose_modify")
+        self.assertEqual(action["strategy"], "managed_discovery")
+        self.assertIn("npm run test", action["preview"])
+        self.assertNotIn("PRIVATE", str(action))
+        merged, _ = merge_discovery(original.encode(), action["preview"])
+        self.assertTrue(merged.startswith(b"MANUAL_PRIVATE\n"))
+        self.assertTrue(merged.endswith(b"TAIL_PRIVATE\n"))
+        self.assertEqual(action["result_sha256"], hashlib.sha256(merged).hexdigest())
+        self.assertEqual(file.read_text(), original)
+
+    def test_duplicate_markers_require_review(self):
+        block = "<!-- init-pro:begin discovery -->\nText\n<!-- init-pro:end -->\n"
+        self.write("CLAUDE.md", block * 2)
+        self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "review")
+
+    def test_settings_preview_exposes_only_new_policy(self):
+        original = '{"permissions":{"allow":["Read(./src/**)"],"deny":["Read(./.env)"]},"env":{"TOKEN":"PRIVATE"}}'
+        file = self.write(".claude/settings.json", original)
+        [action] = self.actions(".claude/settings.json")
+        self.assertEqual(action["action"], "propose_modify")
+        preview = json.loads(action["preview"])
+        self.assertEqual(set(preview), {"ask", "deny"})
+        self.assertNotIn("Read(./.env)", preview["deny"])
+        self.assertNotIn("PRIVATE", str(action))
+        self.assertNotIn("Read(./src/**)", str(action))
+        merged, _ = merge_settings(original.encode(), json.dumps({"permissions": preview}))
+        settings = json.loads(merged)
+        self.assertEqual(settings["env"], {"TOKEN": "PRIVATE"})
+        self.assertEqual(settings["permissions"]["allow"], ["Read(./src/**)"])
+        self.assertEqual(action["result_sha256"], hashlib.sha256(merged).hexdigest())
+        self.assertEqual(file.read_text(), original)
+
+    def test_malformed_settings_stops_file(self):
+        self.write(".claude/settings.json", '{"permissions":{},"permissions":{}}')
+        self.assertEqual(self.actions(".claude/settings.json")[0]["action"], "review")
+        self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "propose_create")
+
+    def test_existing_expected_content_produces_no_write_proposal(self):
+        original = {action["path"]: action for action in plan(self.root)["actions"]}
+        for path in ("CLAUDE.md", ".claude/settings.json"):
+            action = original[path]
+            self.assertEqual(action["action"], "propose_create")
+            content = "".join(line[1:] for line in action["diff"].splitlines(keepends=True)[3:])
+            self.write(path, content)
+        for path in ("CLAUDE.md", ".claude/settings.json"):
+            self.assertEqual(self.actions(path)[0]["action"], "skip")
+
+    def test_gitignore_still_blocks_mutations_to_ignored_paths(self):
+        self.write(".gitignore", "CLAUDE.md\n")
+        self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "review")
+
+
+    def test_ignore_matching_is_per_artifact_and_ignores_can_be_extended(self):
+        ignore = self.write(".gitignore", "# MANUAL_PRIVATE\nCLAUDE.md\n")
+        self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "review")
+        self.assertEqual(self.actions(".claude/settings.json")[0]["action"], "propose_create")
+        [action] = self.actions(".gitignore")
+        self.assertEqual(action["action"], "propose_modify")
+        self.assertIn("/.claude/settings.local.json", action["preview"])
+        self.assertNotIn("MANUAL_PRIVATE", str(action))
+        self.assertEqual(ignore.read_text(), "# MANUAL_PRIVATE\nCLAUDE.md\n")
+
+    def test_nested_gitignore_matches_future_settings(self):
+        self.write(".claude/.gitignore", "settings.json\n")
+        self.assertEqual(self.actions(".claude/settings.json")[0]["action"], "review")
+        self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "propose_create")
+
+    def test_existing_ignore_rules_for_local_artifacts_skip(self):
+        self.write(".gitignore", ".claude/settings.local.json\nCLAUDE.local.md\n.claude/.init-backup/\n")
+        self.assertEqual(self.actions(".gitignore")[0]["action"], "skip")

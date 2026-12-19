@@ -4,6 +4,7 @@ from pathlib import Path
 from string import Template
 
 from contract import create_action
+from merge import plan_merge
 from settings_policy import node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
@@ -14,7 +15,7 @@ def _template(name, **values):
     return Template((TEMPLATES / name).read_text(encoding="utf-8")).substitute(values)
 
 
-def render_instructions(inventory):
+def render_instructions(root, inventory, ignored=()):
     facts = inventory["facts"]
     stack = [f'- {fact["value"]} (source: `{fact["evidence"]}`)'
              for fact in facts if fact["kind"] == "stack"]
@@ -34,7 +35,12 @@ def render_instructions(inventory):
         return [{"action": "review", "path": "CLAUDE.md",
                  "reason": "The generated instructions exceed the 200-line limit."}]
 
-    actions = [create_action("CLAUDE.md", content)]
+    if "CLAUDE.md" in inventory["existing_configuration"]:
+        actions = [plan_merge(root, "CLAUDE.md", "managed_discovery", content)]
+        if actions[0]["action"] == "review":
+            return actions
+    else:
+        actions = [create_action("CLAUDE.md", content)]
     if ".claude/rules" in inventory["existing_configuration"]:
         actions.append({"action": "review", "path": ".claude/rules",
                         "reason": "Existing rules require manual review."})
@@ -45,7 +51,10 @@ def render_instructions(inventory):
     scopes = [name for name in TEST_DIRECTORIES if name in sources]
     test_command = next((item for item in inventory["commands"]
                          if item["evidence"] == "package.json:scripts.test"), None)
-    if scopes and test_command:
+    if scopes and test_command and ".claude/rules/tests.md" in ignored:
+        actions.append({"action": "review", "path": ".claude/rules/tests.md",
+                        "reason": "The destination is ignored; review it locally."})
+    elif scopes and test_command:
         actions.append(create_action(".claude/rules/tests.md", _template(
             "tests-rule.md.tmpl",
             paths="\n".join(f'  - "{name}/**"' for name in scopes),
@@ -56,14 +65,18 @@ def render_instructions(inventory):
     return actions
 
 
-def render_settings(inventory, *, blocked=False):
+def render_settings(root, inventory, *, blocked=False):
     path = ".claude/settings.json"
     existing = inventory["existing_configuration"]
-    if path in existing or ".claude/settings.local.json" in existing:
+    if ".claude/settings.local.json" in existing:
         return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
     if not blocked:
         content = node_settings(inventory["facts"])
         if content is not None:
+            if path in existing:
+                return plan_merge(root, path, "add_policy_rules", content)
             return create_action(path, content)
+    if path in existing:
+        return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
     return {"action": "deferred", "path": path,
             "reason": "No unambiguous Node.js evidence supports a settings proposal."}

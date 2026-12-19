@@ -1,0 +1,119 @@
+"""Prepare narrow, read-only edits. Redact all prior file content from the plan."""
+
+import json
+import os
+from pathlib import PurePosixPath
+import stat
+
+from contract import modify_action
+from node_detection import parse_package
+
+MAX_EDIT_BYTES = 512 * 1024
+BEGIN = "<!-- init-pro:begin discovery -->"
+END = "<!-- init-pro:end -->"
+DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+
+
+def read_editable(root, relative):
+    """Read a bounded regular file through a chain of directory descriptors."""
+    parts = PurePosixPath(relative).parts
+    if not parts or any(part in ("", "/", ".", "..") for part in parts):
+        raise ValueError("Expected a relative file path")
+    directory = os.open(root, DIRECTORY_FLAGS)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, DIRECTORY_FLAGS, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_EDIT_BYTES:
+                raise ValueError("Existing file is not regular or exceeds the read limit")
+            data = handle.read(MAX_EDIT_BYTES + 1)
+            if len(data) > MAX_EDIT_BYTES:
+                raise ValueError("Existing file exceeds the read limit")
+            return data
+    finally:
+        os.close(directory)
+
+
+def _marked_range(lines):
+    markers = [(i, line.rstrip("\r\n")) for i, line in enumerate(lines)
+               if line.lstrip().startswith("<!-- init-pro:")]
+    if [text for _, text in markers] != [BEGIN, END]:
+        raise ValueError("Expected exactly one discovery section")
+    return markers[0][0], markers[1][0]
+
+
+def merge_discovery(original, generated):
+    lines = original.decode("utf-8").splitlines(keepends=True)
+    start, stop = _marked_range(lines)
+    incoming = generated.splitlines(keepends=True)
+    first, last = _marked_range(incoming)
+    replacement = "".join(incoming[first:last + 1])
+    if lines[start].endswith("\r\n"):
+        replacement = replacement.replace("\n", "\r\n")
+    if not lines[stop].endswith("\n"):
+        replacement = replacement.rstrip("\r\n")
+    merged = "".join(lines[:start]) + replacement + "".join(lines[stop + 1:])
+    if len(merged.splitlines()) > 200:
+        raise ValueError("The merged file exceeds the 200-line limit")
+    return merged.encode("utf-8"), replacement
+
+
+def merge_settings(original, generated):
+    target = parse_package(original.decode("utf-8"))
+    if not isinstance(target, dict) or not isinstance(target.get("permissions"), dict):
+        raise ValueError("Existing settings have no valid permissions object")
+    permissions = target["permissions"]
+    for key in ("allow", "ask", "deny"):
+        rules = permissions.get(key, [])
+        if not isinstance(rules, list) or any(not isinstance(rule, str) for rule in rules):
+            raise ValueError("Existing permissions must contain string lists")
+    policy = json.loads(generated)["permissions"]
+    additions = {}
+    for key in ("ask", "deny"):
+        current = permissions.get(key, [])
+        added = [rule for rule in policy[key] if rule not in current]
+        if added:
+            permissions[key] = current + added
+            additions[key] = added
+    # Validate strict JSON even when there is no change to propose.
+    result = json.dumps(target, ensure_ascii=True, indent=2, allow_nan=False) + "\n"
+    return (result.encode("utf-8") if additions else original), json.dumps(additions, indent=2)
+
+
+def plan_merge(root, path, strategy, generated):
+    try:
+        original = read_editable(root, path)
+        transform = {"managed_discovery": merge_discovery, "add_policy_rules": merge_settings}[strategy]
+        result, preview = transform(original, generated)
+    except (OSError, ValueError, RecursionError):
+        return {"action": "review", "path": path,
+                "reason": "The existing file could not be safely merged. Review it locally."}
+    if result == original:
+        return {"action": "skip", "path": path, "reason": "The existing file already matches the proposal."}
+    return modify_action(path, strategy, original, result, preview)
+
+
+LOCAL_IGNORE_RULES = ("CLAUDE.local.md", ".claude/settings.local.json", ".claude/.init-backup/")
+
+
+def plan_ignore_edit(root, ignored):
+    path = ".gitignore"
+    additions = ["/" + rule for rule in LOCAL_IGNORE_RULES if rule.rstrip("/") not in ignored]
+    if not additions:
+        return {"action": "skip", "path": path, "reason": "Local artifacts are already ignored."}
+    try:
+        original = read_editable(root, path)
+        original.decode("utf-8")
+        if b"\0" in original:
+            raise ValueError("Non-text ignore file")
+    except (OSError, ValueError):
+        return {"action": "review", "path": path, "reason": "Existing ignore rules require manual review."}
+    newline = b"\r\n" if b"\r\n" in original else b"\n"
+    preview = "\n".join(additions) + "\n"
+    separator = newline if original and not original.endswith(b"\n") else b""
+    result = original + separator + preview.encode().replace(b"\n", newline)
+    return modify_action(path, "append_local_ignores", original, result, preview)

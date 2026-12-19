@@ -25,11 +25,11 @@ Na sessão, `/init-pro:init`. O manifesto de marketplace é preliminar e também
 
 ## Limites da preview
 
-- Inspeção estática de sinais conhecidos na raiz, com limite de leitura por manifesto; não executa comandos do alvo. O planner ainda usa detecção na raiz; diante de `.gitignore` existente, o planner pede revisão em vez de propor criação.
+- Inspeção estática de sinais conhecidos na raiz, com limite de leitura por manifesto; não executa comandos do alvo. O planner usa detecção na raiz e verifica regras de ignore para os destinos propostos.
 - O relatório opcional `detect.py --filesystem` usa Git para inventário recursivo limitado. Veja [contrato e limites](docs/CONTRACT.md#relatório-de-metadados-do-filesystem-e-git).
-- Sugere apenas comandos Node.js declarados por nome; não imprime corpo de scripts, não cria allowlists e não lê MCP/settings ou arquivos de segredo. Os comandos detectados não são automaticamente confiáveis.
-- Gera diffs de criação de CLAUDE.md e de uma rule de testes quando há evidência e não há bloqueios; preserva instruções existentes. Hash determinístico informativo, não mecanismo de aprovação.
-- Settings conservadores aparecem como proposta em Node.js, com allow vazio. As regras de permissão não substituem sandbox. Apply, merge, rollback, hooks e validação em runtime estão pendentes. Não há garantia de segurança contra mudanças concorrentes no filesystem; usar em fixture/repo local confiável durante desenvolvimento.
+- Sugere apenas comandos Node.js declarados por nome; não imprime corpo de scripts, não cria allowlists e não abre MCP ou arquivos de segredo. Os comandos detectados não são automaticamente confiáveis.
+- Gera diffs de criação de CLAUDE.md e de uma rule de testes com evidência. Para arquivos existentes, mostra apenas a nova seção gerenciada ou as regras propostas, sem expor o conteúdo anterior. Hash determinístico informativo, não mecanismo de aprovação.
+- Settings conservadores aparecem como proposta em Node.js, com allow vazio. As regras de permissão não substituem sandbox. Apply, rollback, hooks e validação em runtime estão pendentes. Não há garantia de segurança contra mudanças concorrentes no filesystem; usar em fixture/repo local confiável durante desenvolvimento.
 - Sem telemetria, sem rede, sem auto-commit no alvo. O projeto não tem licença de distribuição definida ainda.
 
 ## Documentação

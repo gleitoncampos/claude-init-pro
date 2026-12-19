@@ -151,20 +151,25 @@ class GitMetadata:
                     except OSError:
                         continue
                     candidates.append(path + ("/" if stat.S_ISDIR(entry.st_mode) else ""))
-                if candidates:
-                    data = b"\0".join(os.fsencode(path) for path in candidates) + b"\0"
-                    fields = self.query([
-                        "check-ignore", "--no-index", "--stdin", "-z", "-v", "--non-matching",
-                    ], data=data, allowed=(0, 1)).split(b"\0")
-                    if fields.pop() != b"" or len(fields) != 4 * len(candidates):
-                        raise ValueError("Incomplete Git ignore result")
-                    for offset in range(0, len(fields), 4):
-                        pattern, path = fields[offset + 2:offset + 4]
-                        if pattern and not pattern.startswith(b"!"):
-                            ignored.add(os.fsdecode(path).removesuffix("/"))
+                ignored = self.match_ignored(candidates)
             return ignored
         except (OSError, ValueError, subprocess.TimeoutExpired):
             return None
+
+    def match_ignored(self, candidates):
+        if not candidates or not self.has_rules:
+            return set()
+        data = b"\0".join(os.fsencode(path) for path in candidates) + b"\0"
+        fields = self.query([
+            "check-ignore", "--no-index", "--stdin", "-z", "-v", "--non-matching",
+        ], data=data, allowed=(0, 1)).split(b"\0")
+        if fields.pop() != b"" or len(fields) != 4 * len(candidates):
+            raise ValueError("Incomplete Git ignore result")
+        return {
+            os.fsdecode(path).removesuffix("/")
+            for pattern, path in zip(fields[2::4], fields[3::4])
+            if pattern and not pattern.startswith(b"!")
+        }
 
     def include(self, path, info, ignored):
         if path in self.index:
@@ -199,3 +204,41 @@ def inspect_project(root: Path, limits: ScanLimits = ScanLimits()) -> dict:
             )),
         },
     }
+
+
+def ignored_plan_paths(root, candidates):
+    """Check the planner's fixed paths, including files which do not exist yet."""
+    with tempfile.TemporaryDirectory(prefix="init-pro-ignore-") as temporary:
+        metadata = GitMetadata(Path(temporary))
+        try:
+            root_fd = os.open(root, DIRECTORY_FLAGS)
+            try:
+                metadata.read_index(root_fd)
+                if metadata.state == "unsupported":
+                    return None
+                metadata.copy_ignore(root_fd, ".gitignore", metadata.shadow / ".gitignore")
+                try:
+                    claude_fd = os.open(".claude", DIRECTORY_FLAGS, dir_fd=root_fd)
+                except FileNotFoundError:
+                    pass
+                else:
+                    try:
+                        for parent in (".claude", ".claude/rules"):
+                            (metadata.shadow / parent).mkdir(exist_ok=True)
+                        metadata.copy_ignore(claude_fd, ".gitignore", metadata.shadow / ".claude/.gitignore")
+                        try:
+                            rules_fd = os.open("rules", DIRECTORY_FLAGS, dir_fd=claude_fd)
+                        except FileNotFoundError:
+                            pass
+                        else:
+                            try:
+                                metadata.copy_ignore(rules_fd, ".gitignore", metadata.shadow / ".claude/rules/.gitignore")
+                            finally:
+                                os.close(rules_fd)
+                    finally:
+                        os.close(claude_fd)
+                return metadata.match_ignored(candidates)
+            finally:
+                os.close(root_fd)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return None

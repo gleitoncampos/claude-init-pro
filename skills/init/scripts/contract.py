@@ -117,6 +117,42 @@ def _validate_create(action, location):
         raise ValueError(f"{location}.result_sha256: does not match proposed contents")
 
 
+MODIFY_STRATEGIES = {
+    "CLAUDE.md": "managed_discovery",
+    ".claude/settings.json": "add_policy_rules",
+    ".gitignore": "append_local_ignores",
+}
+
+
+def modify_action(path, strategy, original, result, preview):
+    return {
+        "action": "propose_modify",
+        "path": path,
+        "strategy": strategy,
+        "preview": preview,
+        "preconditions": {"exists": True, "original_sha256": hashlib.sha256(original).hexdigest()},
+        "result_sha256": hashlib.sha256(result).hexdigest(),
+    }
+
+
+def _validate_modify(action, label):
+    _fields(action, {"action", "path", "strategy", "preview", "preconditions", "result_sha256"}, label)
+    _relative_path(action["path"], f"{label}.path")
+    if action["path"] not in MODIFY_STRATEGIES or action["strategy"] != MODIFY_STRATEGIES[action["path"]]:
+        raise ValueError(f"{label}.strategy: invalid for this path")
+    _text(action["preview"], f"{label}.preview")
+    conditions = action["preconditions"]
+    _fields(conditions, {"exists", "original_sha256"}, f"{label}.preconditions")
+    if conditions["exists"] is not True:
+        raise ValueError(f"{label}.preconditions.exists: must be true")
+    for key, digest in (("original_sha256", conditions["original_sha256"]),
+                        ("result_sha256", action["result_sha256"])):
+        if type(digest) is not str or not SHA256.fullmatch(digest):
+            raise ValueError(f"{label}.{key}: expected a lowercase SHA-256 digest")
+    if conditions["original_sha256"] == action["result_sha256"]:
+        raise ValueError(f"{label}.result_sha256: modification must change the contents")
+
+
 def _validate_plan_payload(payload: dict) -> None:
     _fields(payload, {"schema_version", "mode", "apply_available", "inventory", "actions"}, "plan")
     _version(payload)
@@ -126,6 +162,9 @@ def _validate_plan_payload(payload: dict) -> None:
     for i, action in enumerate(_array(payload["actions"], "actions")):
         label = f"actions[{i}]"
         kind = action.get("action") if type(action) is dict else None
+        if kind == "propose_modify":
+            _validate_modify(action, label)
+            continue
         if kind == "propose_create":
             field = "diff"
         elif kind in ("review", "skip", "deferred"):
