@@ -45,7 +45,7 @@ def _sensitive_name(name: str) -> bool:
     )
 
 
-def scan_filesystem(root: Path, limits: ScanLimits = ScanLimits()) -> ScanResult:
+def scan_filesystem(root: Path, limits: ScanLimits = ScanLimits(), *, metadata=None) -> ScanResult:
     """Walk without opening regular files. Paths are relative to the opened root."""
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     result = ScanResult()
@@ -68,18 +68,27 @@ def scan_filesystem(root: Path, limits: ScanLimits = ScanLimits()) -> ScanResult
             return
         remaining -= len(names)
 
+        ignored = set()
+        if metadata is not None:
+            ignored = metadata.ignored_entries(directory_fd, parent, names)
+            if ignored is None:
+                notice(parent, "ignore_unavailable")
+                return
+
         for name in sorted(names):
             path = f"{parent}/{name}" if parent else name
             if _sensitive_name(name):
                 notice(path, "sensitive")
                 continue
-            if name in EXCLUDED:
+            if name.lower() in EXCLUDED:
                 notice(path, "excluded")
                 continue
             try:
                 info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
             except OSError:
                 notice(path, "unreadable")
+                continue
+            if metadata is not None and not metadata.include(path, info, ignored):
                 continue
             if stat.S_ISLNK(info.st_mode):
                 notice(path, "symlink")
@@ -108,6 +117,8 @@ def scan_filesystem(root: Path, limits: ScanLimits = ScanLimits()) -> ScanResult
     except OSError as error:
         raise ValueError("Cannot open target directory without following its final component") from error
     try:
+        if metadata is not None:
+            metadata.read_index(root_fd)
         visit(root_fd, "", 0)
     finally:
         os.close(root_fd)
