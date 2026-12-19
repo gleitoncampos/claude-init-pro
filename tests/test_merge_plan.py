@@ -69,14 +69,17 @@ class MergePlanTests(unittest.TestCase):
         self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "propose_create")
 
     def test_existing_expected_content_produces_no_write_proposal(self):
+        (self.root / "tests").mkdir()
         original = {action["path"]: action for action in plan(self.root)["actions"]}
-        for path in ("CLAUDE.md", ".claude/settings.json"):
+        paths = ("CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md")
+        for path in paths:
             action = original[path]
             self.assertEqual(action["action"], "propose_create")
             content = "".join(line[1:] for line in action["diff"].splitlines(keepends=True)[3:])
             self.write(path, content)
-        for path in ("CLAUDE.md", ".claude/settings.json"):
+        for path in paths:
             self.assertEqual(self.actions(path)[0]["action"], "skip")
+        self.assertFalse(any(action["action"] == "review" for action in plan(self.root)["actions"]))
 
     def test_gitignore_still_blocks_mutations_to_ignored_paths(self):
         self.write(".gitignore", "CLAUDE.md\n")

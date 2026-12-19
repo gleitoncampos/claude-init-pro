@@ -4,7 +4,7 @@ from pathlib import Path
 from string import Template
 
 from contract import create_action
-from merge import plan_merge
+from merge import plan_merge, read_editable
 from settings_policy import node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
@@ -41,27 +41,33 @@ def render_instructions(root, inventory, ignored=()):
             return actions
     else:
         actions = [create_action("CLAUDE.md", content)]
-    if ".claude/rules" in inventory["existing_configuration"]:
-        actions.append({"action": "review", "path": ".claude/rules",
-                        "reason": "Existing rules require manual review."})
-        return actions
-
     sources = {fact["evidence"] for fact in facts if fact["kind"] == "project_signal"
                and fact["value"] == fact["evidence"]}
     scopes = [name for name in TEST_DIRECTORIES if name in sources]
     test_command = next((item for item in inventory["commands"]
                          if item["evidence"] == "package.json:scripts.test"), None)
-    if scopes and test_command and ".claude/rules/tests.md" in ignored:
-        actions.append({"action": "review", "path": ".claude/rules/tests.md",
-                        "reason": "The destination is ignored; review it locally."})
-    elif scopes and test_command:
-        actions.append(create_action(".claude/rules/tests.md", _template(
+    path = ".claude/rules/tests.md"
+    if scopes and test_command:
+        rule = _template(
             "tests-rule.md.tmpl",
             paths="\n".join(f'  - "{name}/**"' for name in scopes),
             sources=", ".join(f"`{name}`" for name in scopes),
             command=test_command["command"],
             evidence=test_command["evidence"],
-        )))
+        )
+        if path in ignored:
+            actions.append({"action": "review", "path": path,
+                            "reason": "The destination is ignored; review it locally."})
+        elif ".claude/rules" in inventory["existing_configuration"]:
+            try:
+                same = read_editable(root, path) == rule.encode("utf-8")
+            except (OSError, ValueError):
+                same = False
+            actions.append({"action": "skip" if same else "review", "path": path,
+                            "reason": "The existing rule already matches the proposal." if same
+                            else "Existing rules require manual review."})
+        else:
+            actions.append(create_action(path, rule))
     return actions
 
 
