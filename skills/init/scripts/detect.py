@@ -58,6 +58,9 @@ def detect(root: Path) -> dict:
         facts.append({"kind": kind, "value": value, "evidence": evidence, "confidence": "declared"})
     configs = [p for p in CONFIGS if present(root, p)]
     unsafe = [p for p in CONFIGS if safe_path(root, p) is None]
+    claude_path = safe_path(root, ".claude")
+    if claude_path is not None and claude_path.exists() and not claude_path.is_dir():
+        conflicts.append(".claude is not a directory; manual review required.")
     if unsafe:
         conflicts.append("Known configuration path contains a symlink; manual review required.")
     locks = {p: m for p, m in LOCKS.items() if present(root, p)}
