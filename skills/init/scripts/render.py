@@ -1,9 +1,9 @@
 """Render reviewable instructions from the inventory, without target writes."""
 
-import difflib
 from pathlib import Path
 from string import Template
 
+from contract import create_action
 from settings_policy import node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
@@ -12,13 +12,6 @@ TEST_DIRECTORIES = ("test", "tests")
 
 def _template(name, **values):
     return Template((TEMPLATES / name).read_text(encoding="utf-8")).substitute(values)
-
-
-def _create(path, content):
-    diff = "".join(difflib.unified_diff(
-        [], content.splitlines(keepends=True), fromfile="/dev/null", tofile=path
-    ))
-    return {"action": "propose_create", "path": path, "diff": diff}
 
 
 def render_instructions(inventory):
@@ -41,7 +34,7 @@ def render_instructions(inventory):
         return [{"action": "review", "path": "CLAUDE.md",
                  "reason": "The generated instructions exceed the 200-line limit."}]
 
-    actions = [_create("CLAUDE.md", content)]
+    actions = [create_action("CLAUDE.md", content)]
     if ".claude/rules" in inventory["existing_configuration"]:
         actions.append({"action": "review", "path": ".claude/rules",
                         "reason": "Existing rules require manual review."})
@@ -53,7 +46,7 @@ def render_instructions(inventory):
     test_command = next((item for item in inventory["commands"]
                          if item["evidence"] == "package.json:scripts.test"), None)
     if scopes and test_command:
-        actions.append(_create(".claude/rules/tests.md", _template(
+        actions.append(create_action(".claude/rules/tests.md", _template(
             "tests-rule.md.tmpl",
             paths="\n".join(f'  - "{name}/**"' for name in scopes),
             sources=", ".join(f"`{name}`" for name in scopes),
@@ -71,6 +64,6 @@ def render_settings(inventory, *, blocked=False):
     if not blocked:
         content = node_settings(inventory["facts"])
         if content is not None:
-            return _create(path, content)
+            return create_action(path, content)
     return {"action": "deferred", "path": path,
             "reason": "No unambiguous Node.js evidence supports a settings proposal."}

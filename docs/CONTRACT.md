@@ -23,7 +23,7 @@ A fonte é um caminho relativo, opcionalmente seguido de `:` e uma chave declara
 
 ## Plano
 
-O plano inclui `schema_version`, `mode` igual a `dry-run`, `apply_available` igual a `false`, `inventory`, `actions` e `plan_sha256`. Cada ação tem `action` e `path`. A ação `propose_create` exige `diff`. As ações `review`, `skip` e `deferred` exigem `reason`.
+O plano inclui `schema_version`, `mode` igual a `dry-run`, `apply_available` igual a `false`, `inventory`, `actions` e `plan_sha256`. Cada ação tem `action` e `path`. A ação `propose_create` exige `diff`. Novas propostas de criação registram `preconditions.exists: false` e `result_sha256`, o SHA-256 dos bytes UTF-8 propostos. A validação confere a consistência do hash com o diff. Planos anteriores da preview v1 continuam legíveis. Essas precondições registram expectativas do plano e não autorizam escrita. As ações `review`, `skip` e `deferred` exigem `reason`.
 
 ```json
 {"action":"review","path":"CLAUDE.md","reason":"Existing instructions, ignore configuration or conflicts require manual review; no overwrite proposed."}
