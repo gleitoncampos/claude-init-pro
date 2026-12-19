@@ -8,6 +8,7 @@ import tomllib
 from pathlib import Path
 
 from contract import SCHEMA_VERSION, validate_inventory
+from conventions import collect_conventions
 from node_detection import node_signals, parse_package
 
 MAX_BYTES = 512 * 1024
@@ -76,13 +77,14 @@ def detect(root: Path) -> dict:
     for p, stack in [("go.mod", "Go"), ("Cargo.toml", "Rust"), ("pom.xml", "Java")]:
         if present(root, p):
             fact("stack", stack, p)
-    for p in (".github/workflows", ".gitlab-ci.yml", "Dockerfile", "infra", "terraform", "pnpm-workspace.yaml"):
+    for p in ("Dockerfile", "infra", "terraform", "pnpm-workspace.yaml"):
         if present(root, p):
             fact("project_signal", p, p)
-    if "AGENTS.md" in configs:
-        conflicts.append("AGENTS.md exists; preserve project instruction precedence and choose a strategy manually.")
-    if ".mcp.json" in configs:
-        conflicts.append("Existing MCP configuration requires manual secret-safe review; contents not read.")
+    def convention_present(relative, *, directory=False):
+        path = safe_path(root, relative)
+        return path is not None and (path.is_dir() if directory else path.is_file())
+
+    collect_conventions(convention_present, configs, facts, fact, conflicts)
     sensitive = [p for p in (".env", ".env.local", ".env.production", ".env.development", ".aws", "terraform.tfstate") if present(root, p)]
     inventory = {"schema_version": SCHEMA_VERSION, "facts": facts, "commands": commands, "existing_configuration": configs, "sensitive_path_presence": sensitive, "conflicts": conflicts, "limitations": limitations + ["Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.", "No raw script bodies, secret files or existing Claude/MCP settings are read.", "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."]}
 
