@@ -34,3 +34,11 @@ O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena
 ## Aprovação futura
 
 O hash identifica o conteúdo do plano. O protocolo de apply da [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) deve exigir aprovação explícita vinculada à revisão do plano, à identidade do alvo, às precondições e à escolha de hooks. O apply deve revalidar esses vínculos antes da primeira escrita. Dois alvos de conteúdo idêntico podem compartilhar o hash e exigem aprovações próprias. A preview não gera nem consome aprovações.
+
+## Varredura de metadados em desenvolvimento
+
+`scan_filesystem` em `skills/init/scripts/filesystem.py` é a base da #5. A função percorre diretórios por descritor e devolve caminhos relativos de arquivos e avisos de exclusão ou leitura incompleta. Os limites padrão são 10.000 entradas, 12 níveis de subdiretório abaixo da raiz e 512 KiB por arquivo candidato. Se as entradas de um diretório excederem o orçamento restante, a função omite o diretório inteiro e registra o limite. Isso evita uma seleção que dependa da ordem de leitura do disco. A detecção de excesso usa uma entrada adicional por diretório inspecionado.
+
+A varredura lê somente metadados. Ela pula diretórios vendorizados conhecidos e sinaliza caminhos sensíveis conhecidos sem abrir arquivos. Durante a varredura, a função registra links simbólicos encontrados, incluindo links quebrados, sem segui-los. Na seleção da raiz informada pelo chamador, a função recusa um link no componente final. Componentes anteriores do caminho selecionado são resolvidos pelo sistema operacional. Descritores de diretório reduzem corridas entre a inspeção da entrada e a abertura. A leitura representa uma árvore em movimento. O resultado pode ficar incompleto se o alvo mudar durante a varredura.
+
+O detector e o planner ainda usam a descoberta de raiz da preview. A integração da #5 depende das regras de ignore, dos metadados de rastreamento e da indicação de mudanças no Git. Até essa integração, os caminhos da varredura ficam fora do JSON da preview.
