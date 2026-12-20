@@ -1,5 +1,6 @@
 """Prepare narrow, read-only edits. Redact all prior file content from the plan."""
 
+from contextlib import contextmanager
 import json
 import os
 from pathlib import PurePosixPath
@@ -17,17 +18,33 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
 
 
-def read_editable(root, relative):
-    """Read a bounded regular file through a chain of directory descriptors."""
-    parts = PurePosixPath(relative).parts
-    if not parts or any(part in ("", "/", ".", "..") for part in parts):
-        raise ValueError("Expected a relative file path")
+@contextmanager
+def _directory_at(root, parts):
+    if any(part in ("", "/", ".", "..") for part in parts):
+        raise ValueError("Expected a relative directory path")
     directory = os.open(root, DIRECTORY_FLAGS)
     try:
-        for part in parts[:-1]:
+        for part in parts:
             child = os.open(part, DIRECTORY_FLAGS, dir_fd=directory)
             os.close(directory)
             directory = child
+        yield directory
+    finally:
+        os.close(directory)
+
+
+def is_empty_directory(root, relative):
+    with _directory_at(root, PurePosixPath(relative).parts) as directory:
+        with os.scandir(directory) as entries:
+            return next(entries, None) is None
+
+
+def read_editable(root, relative):
+    """Read a bounded regular file through a chain of directory descriptors."""
+    parts = PurePosixPath(relative).parts
+    if not parts or parts[-1] in ("", "/", ".", ".."):
+        raise ValueError("Expected a relative file path")
+    with _directory_at(root, parts[:-1]) as directory:
         fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
         with os.fdopen(fd, "rb") as handle:
             info = os.fstat(handle.fileno())
@@ -37,8 +54,6 @@ def read_editable(root, relative):
             if len(data) > MAX_EDIT_BYTES:
                 raise ValueError("Existing file exceeds the read limit")
             return data
-    finally:
-        os.close(directory)
 
 
 def _marked_range(lines):
