@@ -206,7 +206,7 @@ def inspect_project(root: Path, limits: ScanLimits = ScanLimits()) -> dict:
     }
 
 
-def ignored_plan_paths(root, candidates):
+def plan_ignore_status(root, candidates, *, proposed_root_rules=None):
     """Check the planner's fixed paths, including files which do not exist yet."""
     with tempfile.TemporaryDirectory(prefix="init-pro-ignore-") as temporary:
         metadata = GitMetadata(Path(temporary))
@@ -216,7 +216,14 @@ def ignored_plan_paths(root, candidates):
                 metadata.read_index(root_fd)
                 if metadata.state == "unsupported":
                     return None
-                metadata.copy_ignore(root_fd, ".gitignore", metadata.shadow / ".gitignore")
+                if proposed_root_rules is None:
+                    metadata.copy_ignore(root_fd, ".gitignore", metadata.shadow / ".gitignore")
+                else:
+                    if len(proposed_root_rules) > MAX_IGNORE_BYTES:
+                        return None
+                    (metadata.shadow / ".gitignore").write_bytes(proposed_root_rules)
+                    metadata.ignore_budget -= len(proposed_root_rules)
+                    metadata.has_rules |= bool(proposed_root_rules)
                 try:
                     claude_fd = os.open(".claude", DIRECTORY_FLAGS, dir_fd=root_fd)
                 except FileNotFoundError:
@@ -237,7 +244,7 @@ def ignored_plan_paths(root, candidates):
                                 os.close(rules_fd)
                     finally:
                         os.close(claude_fd)
-                return metadata.match_ignored(candidates)
+                return metadata.match_ignored(candidates), set(metadata.index)
             finally:
                 os.close(root_fd)
         except (OSError, ValueError, subprocess.TimeoutExpired):
