@@ -7,6 +7,7 @@ import stat
 
 from contract import modify_action
 from node_detection import parse_package
+from project_inventory import plan_ignore_status
 
 MAX_EDIT_BYTES = 512 * 1024
 BEGIN = "<!-- init-pro:begin discovery -->"
@@ -116,4 +117,8 @@ def plan_ignore_edit(root, ignored):
     preview = "\n".join(additions) + "\n"
     separator = newline if original and not original.endswith(b"\n") else b""
     result = original + separator + preview.encode().replace(b"\n", newline)
+    checked = plan_ignore_status(root, LOCAL_IGNORE_RULES, proposed_root_rules=result)
+    if checked is None or any(rule.rstrip("/") not in checked[0] for rule in LOCAL_IGNORE_RULES):
+        return {"action": "review", "path": path,
+                "reason": "The proposed root rules cannot be verified; check nested exceptions."}
     return modify_action(path, "append_local_ignores", original, result, preview)

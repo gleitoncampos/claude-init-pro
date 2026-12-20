@@ -7,7 +7,7 @@ from pathlib import Path
 from contract import SCHEMA_VERSION, with_plan_hash
 from detect import detect
 from merge import LOCAL_IGNORE_RULES, plan_ignore_edit
-from project_inventory import ignored_plan_paths
+from project_inventory import plan_ignore_status
 from render import render_instructions, render_settings
 
 
@@ -18,10 +18,10 @@ def plan(root: Path) -> dict:
     candidates = ("CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md", ".gitignore")
     # The optional Git check is needed only when the target has relevant metadata.
     ignore_metadata = (".git", ".gitignore", ".claude/.gitignore", ".claude/rules/.gitignore")
-    ignored = ignored_plan_paths(root, (*candidates, *LOCAL_IGNORE_RULES)) if any(
+    ignore_status = plan_ignore_status(root, (*candidates, *LOCAL_IGNORE_RULES)) if any(
         (root / path).exists() or (root / path).is_symlink() for path in ignore_metadata
-    ) else set()
-    ignored = set(candidates) if ignored is None else ignored
+    ) else (set(), set())
+    ignored, tracked = (set(candidates), set()) if ignore_status is None else ignore_status
     blocked = bool(inventory["conflicts"] or existing.intersection(
         {".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
     ))
@@ -41,7 +41,12 @@ def plan(root: Path) -> dict:
     else:
         actions.append(render_settings(root, inventory, blocked=blocked))
     if ".gitignore" in existing and any(fact["kind"] == "stack" for fact in inventory["facts"]):
-        if blocked or ".gitignore" in ignored:
+        local_paths = {rule for rule in LOCAL_IGNORE_RULES if not rule.endswith("/")}
+        local_directories = tuple(rule for rule in LOCAL_IGNORE_RULES if rule.endswith("/"))
+        if any(path in local_paths or path.startswith(local_directories) for path in tracked):
+            actions.append({"action": "review", "path": ".gitignore",
+                            "reason": "Local artifacts are already tracked; ignore rules do not untrack them."})
+        elif blocked or ".gitignore" in ignored:
             actions.append({"action": "review", "path": ".gitignore",
                             "reason": "Ignore rules require manual review."})
         else:

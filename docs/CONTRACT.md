@@ -37,7 +37,7 @@ O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena
 
 - `managed_discovery` substitui uma única seção delimitada pelos marcadores de descoberta. Preserva os bytes fora da seção e exige revisão quando os marcadores são ausentes ou ambíguos.
 - `add_policy_rules` acrescenta regras fixas às listas de permissões `ask` e `deny`. Preserva chaves, valores e regras existentes. Quando há mudanças, o resultado é serializado como JSON indentado.
-- `append_local_ignores` acrescenta regras de arquivos locais ou backup que faltam em um `.gitignore` existente. O planner não recria o arquivo se não houver um.
+- `append_local_ignores` acrescenta regras de arquivos locais ou backup que faltam em um `.gitignore` existente. O planner verifica a eficácia das novas regras antes de propor o merge. Uma exceção aninhada ou artefato local já rastreado exige revisão. O planner não recria o arquivo se não houver um.
 
 O planner consulta regras de ignore de cada destino em uma área temporária. Ignorados ou resultados indisponíveis exigem revisão. Formatos Git fora do suporte do relatório ficam fora do merge automático. A inspeção e a proposta são somente leitura no alvo e não estabelecem que a árvore Git está limpa.
 
