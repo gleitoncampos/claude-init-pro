@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import PurePosixPath
+import re
 import stat
 
 from contract import modify_action
@@ -12,6 +13,7 @@ from project_inventory import plan_ignore_status
 MAX_EDIT_BYTES = 512 * 1024
 BEGIN = "<!-- init-pro:begin discovery -->"
 END = "<!-- init-pro:end -->"
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
 
 
@@ -40,8 +42,21 @@ def read_editable(root, relative):
 
 
 def _marked_range(lines):
-    markers = [(i, line.rstrip("\r\n")) for i, line in enumerate(lines)
-               if line.lstrip().startswith("<!-- init-pro:")]
+    markers = []
+    fence = None
+    for index, line in enumerate(lines):
+        text = line.rstrip("\r\n")
+        match = FENCE.fullmatch(text)
+        if match:
+            delimiter, info = match.groups()
+            if fence is None:
+                fence = delimiter
+            elif delimiter[0] == fence[0] and len(delimiter) >= len(fence) and not info.strip():
+                fence = None
+        if text.lstrip().startswith("<!-- init-pro:"):
+            if fence is not None:
+                raise ValueError("Discovery markers inside a code fence are ambiguous")
+            markers.append((index, text))
     if [text for _, text in markers] != [BEGIN, END]:
         raise ValueError("Expected exactly one discovery section")
     return markers[0][0], markers[1][0]
