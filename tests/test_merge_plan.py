@@ -1,5 +1,6 @@
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -104,3 +105,20 @@ class MergePlanTests(unittest.TestCase):
     def test_existing_ignore_rules_for_local_artifacts_skip(self):
         self.write(".gitignore", ".claude/settings.local.json\nCLAUDE.local.md\n.claude/.init-backup/\n")
         self.assertEqual(self.actions(".gitignore")[0]["action"], "skip")
+
+
+    def test_nested_exception_that_wins_over_root_ignore_requires_review(self):
+        self.write(".gitignore", "# existing rules\n")
+        self.write(".claude/.gitignore", "!settings.local.json\n")
+        self.assertEqual(self.actions(".gitignore")[0]["action"], "review")
+
+    def test_tracked_local_path_requires_review_even_if_it_matches_ignore(self):
+        subprocess.run(["git", "init", "--template=", str(self.root)], check=True, capture_output=True)
+        self.write("CLAUDE.local.md", "PRIVATE")
+        subprocess.run(["git", "-C", str(self.root), "add", "--", "CLAUDE.local.md"],
+                       check=True, capture_output=True)
+        self.write(".gitignore", "/CLAUDE.local.md\n")
+        [action] = self.actions(".gitignore")
+        self.assertEqual(action["action"], "review")
+        self.assertIn("tracked", action["reason"])
+        self.assertNotIn("PRIVATE", str(action))
