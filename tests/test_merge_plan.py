@@ -47,6 +47,16 @@ class MergePlanTests(unittest.TestCase):
         self.write("CLAUDE.md", block * 2)
         self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "review")
 
+    def test_markers_in_fenced_example_require_review(self):
+        for fence in ("````", "~~~"):
+            with self.subTest(fence=fence):
+                example = (
+                    f"{fence}html\n<!-- init-pro:begin discovery -->\nExample\n"
+                    f"<!-- init-pro:end -->\n{fence}\n"
+                )
+                self.write("CLAUDE.md", example)
+                self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "review")
+
     def test_settings_preview_exposes_only_new_policy(self):
         original = '{"permissions":{"allow":["Read(./src/**)"],"deny":["Read(./.env)"]},"env":{"TOKEN":"PRIVATE"}}'
         file = self.write(".claude/settings.json", original)
