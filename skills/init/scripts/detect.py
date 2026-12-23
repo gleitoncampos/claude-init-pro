@@ -80,11 +80,18 @@ def detect(root: Path) -> dict:
     for p in ("Dockerfile", "infra", "terraform", "pnpm-workspace.yaml"):
         if present(root, p):
             fact("project_signal", p, p)
+    unreadable = []
     def convention_present(relative, *, directory=False):
-        path = safe_path(root, relative)
-        return path is not None and (path.is_dir() if directory else path.is_file())
+        try:
+            path = safe_path(root, relative)
+            return path is not None and (path.is_dir() if directory else path.is_file())
+        except OSError:
+            unreadable.append(relative)
+            return False
 
     collect_conventions(convention_present, configs, facts, fact, conflicts)
+    if unreadable:
+        limitations.append("Some convention paths could not be inspected; review them manually.")
     sensitive = [p for p in (".env", ".env.local", ".env.production", ".env.development", ".aws", "terraform.tfstate") if present(root, p)]
     inventory = {"schema_version": SCHEMA_VERSION, "facts": facts, "commands": commands, "existing_configuration": configs, "sensitive_path_presence": sensitive, "conflicts": conflicts, "limitations": limitations + ["Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.", "No raw script bodies, secret files or existing Claude/MCP settings are read.", "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."]}
 
