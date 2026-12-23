@@ -48,6 +48,19 @@ class NodeDetectionTests(unittest.TestCase):
         self.assertEqual(inventory["commands"], [])
         self.assertTrue(inventory["conflicts"])
 
+    def test_leading_zero_declaration_is_malformed(self):
+        self.manifest(packageManager="npm@01.2.3", scripts={"test": "placeholder"})
+        inventory = detect(self.root)
+        self.assertEqual(inventory["commands"], [])
+        self.assertTrue(any("packageManager" in message for message in inventory["conflicts"]))
+
+    def test_manager_conflict_is_reported_with_invalid_scripts(self):
+        self.manifest(packageManager="pnpm@9.0.0", scripts=[])
+        (self.root / "package-lock.json").touch()
+        conflicts = detect(self.root)["conflicts"]
+        self.assertIn("Conflicting Node.js package managers; choose manually.", conflicts)
+        self.assertTrue(any("scripts" in message for message in conflicts))
+
     def test_duplicate_json_fields_are_an_explicit_conflict(self):
         (self.root / "package.json").write_text('{"scripts":{},"scripts":{}}')
         inventory = detect(self.root)

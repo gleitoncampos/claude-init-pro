@@ -5,7 +5,7 @@ import re
 
 MANAGERS = {"npm", "pnpm", "yarn", "bun"}
 DECLARATION = re.compile(
-    r"(npm|pnpm|yarn|bun)@\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+    r"(npm|pnpm|yarn|bun)@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
 )
 KNOWN_SCRIPTS = ("build", "dev", "test", "lint", "format", "typecheck")
 FORMATTERS = ("prettier", "@biomejs/biome")
@@ -46,6 +46,8 @@ def node_signals(manifest, lock_managers, fact, conflicts, limitations):
             if isinstance(version, str) and version.strip():
                 fact("formatter_signal", name, f"package.json:{field}.{name}")
 
+    if len(managers) > 1:
+        conflicts.append("Conflicting Node.js package managers; choose manually.")
     scripts = manifest.get("scripts", {})
     if not isinstance(scripts, dict):
         conflicts.append("package.json scripts is not an object; commands require manual review.")
@@ -54,8 +56,6 @@ def node_signals(manifest, lock_managers, fact, conflicts, limitations):
              if isinstance(scripts.get(name), str) and scripts[name].strip()]
     if "format" in names:
         fact("formatter_signal", "format", "package.json:scripts.format")
-    if len(managers) > 1:
-        conflicts.append("Conflicting Node.js package managers; choose manually.")
     if not managers and declaration_valid and names:
         limitations.append("No Node.js package manager evidence; script commands were omitted.")
     if not declaration_valid or len(managers) != 1:
