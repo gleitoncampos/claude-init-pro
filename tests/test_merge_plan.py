@@ -57,6 +57,23 @@ class MergePlanTests(unittest.TestCase):
                 self.write("CLAUDE.md", example)
                 self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "review")
 
+    def test_markers_in_raw_html_example_require_review(self):
+        self.write("CLAUDE.md", "<pre>\n<!-- init-pro:begin discovery -->\nExample\n"
+                   "<!-- init-pro:end -->\n</pre>\n")
+        self.assertEqual(self.actions("CLAUDE.md")[0]["action"], "review")
+
+    def test_cr_only_section_keeps_following_line(self):
+        original = "<!-- init-pro:begin discovery -->\rOld\r<!-- init-pro:end -->\r# Manual\r"
+        generated = "<!-- init-pro:begin discovery -->\nNew\n<!-- init-pro:end -->\n"
+        merged, _ = merge_discovery(original.encode(), generated)
+        self.assertEqual(merged, b"<!-- init-pro:begin discovery -->\rNew\r<!-- init-pro:end -->\r# Manual\r")
+
+    def test_settings_numbers_that_would_change_require_review(self):
+        for number in ("0.10000000000000000001", "1E2", "-0"):
+            with self.subTest(number=number):
+                self.write(".claude/settings.json", '{"permissions":{},"x":%s}' % number)
+                self.assertEqual(self.actions(".claude/settings.json")[0]["action"], "review")
+
     def test_settings_preview_exposes_only_new_policy(self):
         original = '{"permissions":{"allow":["Read(./src/**)"],"deny":["Read(./.env)"]},"env":{"TOKEN":"PRIVATE"}}'
         file = self.write(".claude/settings.json", original)
