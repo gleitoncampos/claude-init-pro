@@ -54,6 +54,18 @@ class NodeDetectionTests(unittest.TestCase):
         self.assertEqual(inventory["commands"], [])
         self.assertTrue(any("packageManager" in message for message in inventory["conflicts"]))
 
+    def test_empty_suffix_identifier_is_malformed(self):
+        for declaration in ("npm@1.2.3-..", "npm@1.2.3+.."):
+            with self.subTest(declaration=declaration):
+                self.manifest(packageManager=declaration, scripts={"test": "placeholder"})
+                inventory = detect(self.root)
+                self.assertEqual(inventory["commands"], [])
+                self.assertTrue(any("packageManager" in message for message in inventory["conflicts"]))
+
+    def test_prerelease_and_build_declaration_is_valid(self):
+        self.manifest(packageManager="npm@1.2.3-alpha.1+build.2", scripts={"test": "placeholder"})
+        self.assertEqual([item["command"] for item in detect(self.root)["commands"]], ["npm run test"])
+
     def test_manager_conflict_is_reported_with_invalid_scripts(self):
         self.manifest(packageManager="pnpm@9.0.0", scripts=[])
         (self.root / "package-lock.json").touch()

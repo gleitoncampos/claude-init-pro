@@ -5,7 +5,7 @@ import re
 
 MANAGERS = {"npm", "pnpm", "yarn", "bun"}
 DECLARATION = re.compile(
-    r"(npm|pnpm|yarn|bun)@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+    r"(npm|pnpm|yarn|bun)@(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 )
 KNOWN_SCRIPTS = ("build", "dev", "test", "lint", "format", "typecheck")
 FORMATTERS = ("prettier", "@biomejs/biome")
