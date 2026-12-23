@@ -33,6 +33,10 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(rules["allow"], [])
         self.assertIn("Bash(git push *)", rules["ask"])
         self.assertIn("Read(./.env)", rules["deny"])
+        for rule in ("Bash(rm -fr *)", "Bash(rm -r -f *)", "Bash(rm -f -r *)",
+                     "Bash(git push --force-with-lease*)", "Bash(git push * --force*)",
+                     "Bash(git push * -f)", "Bash(git push * -f *)", "Bash(git push * +*)"):
+            self.assertIn(rule, rules["deny"])
         self.assertNotIn("PRIVATE_SCRIPT", text)
         self.assertFalse((self.root / ".claude").exists())
 
