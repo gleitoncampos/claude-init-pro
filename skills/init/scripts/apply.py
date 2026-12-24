@@ -11,7 +11,7 @@ import re
 import stat
 from uuid import uuid4
 
-from apply_preflight import DIRECTORY_FLAGS, MAX_PLAN_BYTES, prepare_approval
+from apply_preflight import APPROVAL_TOKEN, DIRECTORY_FLAGS, MAX_PLAN_BYTES, prepare_approval
 from contract import SHA256
 from detect import GIT_TREE_WARNING
 from node_detection import parse_package
@@ -22,6 +22,8 @@ READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 NEW_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
 JOURNAL = "journal.json"
 JOURNAL_TEMP = "journal.tmp"
+APPROVALS = "approvals"
+USED_APPROVAL = "Approval was already used; run the preflight again and approve the new approval_id"
 CHECKLIST = ["/context", "/permissions", "/hooks", "/mcp", "claude doctor"]
 RULE_PATH_ITEM = re.compile(r'  - "[^"]+"')
 
@@ -158,15 +160,14 @@ def _publish(transaction, root_fd, entry):
             raise ValueError("The installed file changed during apply")
 
 
-def _keep_backups(state_fd, transaction, entries):
-    """Move originals out of the transaction into <state>/backups/<uuid>/."""
+def _keep_backups(state_fd, transaction, entries, name, warnings):
+    """Move originals out of the transaction into <state>/backups/<name>/."""
     try:
         os.mkdir("backups", mode=0o700, dir_fd=state_fd)
     except FileExistsError:
         pass
     backups = os.open("backups", DIRECTORY_FLAGS, dir_fd=state_fd)
     try:
-        name = uuid4().hex
         os.mkdir(name, mode=0o700, dir_fd=backups)
         folder = os.open(name, DIRECTORY_FLAGS, dir_fd=backups)
         try:
@@ -176,6 +177,10 @@ def _keep_backups(state_fd, transaction, entries):
                     fd = os.open(entry["backup"], READ_FLAGS, dir_fd=transaction)
                     try:
                         os.fchmod(fd, 0o600)
+                    except OSError:
+                        # An original owned by someone else keeps its mode; the folder stays 0700.
+                        warnings.append(f"Backup of {entry['path']} keeps its original mode; "
+                                        "it could not be set to 0600")
                     finally:
                         os.close(fd)
                 os.rename(entry["backup"], _backup_name(entry),
@@ -188,22 +193,75 @@ def _keep_backups(state_fd, transaction, entries):
         os.close(backups)
     os.fsync(transaction)
     os.fsync(state_fd)
-    return name
 
 
-def _retire(state_fd, transaction, kept=()):
+def _commit(state_fd):
+    """Rename pending out of reach of recovery; the caller syncs and handles any later failure."""
     terminal = "finished-" + uuid4().hex
     os.rename("pending", terminal, src_dir_fd=state_fd, dst_dir_fd=state_fd)
-    os.fsync(state_fd)
-    # Move originals only after the rename, so recovery never undoes part of a finished apply.
-    backup = _keep_backups(state_fd, transaction, kept) if kept else None
+    return terminal
+
+
+def _clear(state_fd, transaction, terminal):
     # Rewind first: btrfs does not show entries created after the descriptor was opened.
     os.lseek(transaction, 0, os.SEEK_SET)
     for name in os.listdir(transaction):
         os.unlink(name, dir_fd=transaction)
     os.rmdir(terminal, dir_fd=state_fd)
     os.fsync(state_fd)
-    return backup
+
+
+def _retire(state_fd, transaction):
+    terminal = _commit(state_fd)
+    os.fsync(state_fd)
+    _clear(state_fd, transaction, terminal)
+
+
+def _rollback_name(entry):
+    return "rollback-" + entry["stage"].removeprefix("file-")
+
+
+def _settle(transaction, root_fd, entry):
+    """Delete what rollback took out of the target only if it is ours; hand anything else back.
+
+    Return (removed, conflict); the conflict names where a file that cannot go back is kept."""
+    name = _rollback_name(entry)
+    try:
+        data, _ = _read_regular(transaction, name, expected_identity=(entry["device"], entry["inode"]))
+    except FileNotFoundError:
+        return False, None
+    except (OSError, ValueError):
+        data = None
+    if data is not None and hashlib.sha256(data).hexdigest() == entry["sha256"]:
+        os.unlink(name, dir_fd=transaction)
+        os.fsync(transaction)
+        return True, None
+    try:
+        with _parent(root_fd, entry["path"]) as (parent, filename):
+            # Link never replaces a file that an editor created in the meantime.
+            os.link(name, filename, src_dir_fd=transaction, dst_dir_fd=parent, follow_symlinks=False)
+            os.fsync(parent)
+    except OSError:
+        return False, f"{entry['path']} (concurrent version kept in pending/{name})"
+    os.unlink(name, dir_fd=transaction)
+    os.fsync(transaction)
+    return False, None
+
+
+def _take_back(transaction, root_fd, entry):
+    """Remove our file from the target: rename it out, then verify what was taken."""
+    removed, conflict = _settle(transaction, root_fd, entry)  # Left by an interrupted rollback.
+    if removed or conflict:
+        return removed, conflict
+    try:
+        with _parent(root_fd, entry["path"]) as (parent, filename):
+            if _file_matches(parent, filename, entry):
+                # An editor may save between the check and the rename; _settle verifies what moved.
+                os.rename(filename, _rollback_name(entry), src_dir_fd=parent, dst_dir_fd=transaction)
+                os.fsync(parent)
+    except (OSError, ValueError):
+        pass
+    return _settle(transaction, root_fd, entry)
 
 
 def _restore(transaction, root_fd, entry):
@@ -219,9 +277,8 @@ def _restore(transaction, root_fd, entry):
             if current is not None and (current.st_dev, current.st_ino) == (backup.st_dev, backup.st_ino):
                 return None
             if current is not None:
-                if not _file_matches(parent, filename, entry):
-                    return entry["path"]
-                os.unlink(filename, dir_fd=parent)
+                # _take_back already removed our file: what is here belongs to someone else.
+                return entry["path"]
             # Link never replaces a file that an editor created in the meantime.
             os.link(entry["backup"], filename, src_dir_fd=transaction, dst_dir_fd=parent,
                     follow_symlinks=False)
@@ -317,6 +374,9 @@ def _rollback(state_fd, transaction, root_fd, entries):
     retained = []
     for entry in reversed(entries):
         path = entry["path"]
+        removed, kept = _take_back(transaction, root_fd, entry)
+        if kept is not None:
+            result["conflicts"].append(kept)
         if entry["kind"] == "modify":
             try:
                 conflict = _restore(transaction, root_fd, entry)
@@ -331,21 +391,23 @@ def _rollback(state_fd, transaction, root_fd, entries):
             else:
                 retained.append(entry)
             continue
+        if removed:
+            result["removed"].append(path)
+            continue
+        if kept is not None:
+            continue
         try:
             with _parent(root_fd, path) as (parent, filename):
-                if _file_matches(parent, filename, entry):
-                    os.unlink(filename, dir_fd=parent)
-                    os.fsync(parent)
-                    result["removed"].append(path)
-                else:
-                    result["conflicts"].append(path)
+                os.stat(filename, dir_fd=parent, follow_symlinks=False)
         except FileNotFoundError:
+            continue
+        except OSError:
             pass
-        except (OSError, ValueError):
-            result["conflicts"].append(path)
+        result["conflicts"].append(path)
     if retained:
         _record_retained(transaction, retained)
-        backups = _keep_backups(state_fd, transaction, retained)
+        backups = uuid4().hex
+        _keep_backups(state_fd, transaction, retained, backups, [])
         result["conflicts"].extend(
             _kept_message(entry, f"backups/{backups}/{_backup_name(entry)}") for entry in retained
         )
@@ -414,6 +476,28 @@ def recover_creations(root, state):
             os.close(transaction)
 
 
+def _consumed_name(approval):
+    return hashlib.sha256(approval.encode("ascii")).hexdigest()
+
+
+def _consume_approval(state_fd, approval):
+    """Record the token durably before the first write to the target; refuse a used one."""
+    try:
+        os.mkdir(APPROVALS, mode=0o700, dir_fd=state_fd)
+        os.fsync(state_fd)
+    except FileExistsError:
+        pass
+    approvals = os.open(APPROVALS, DIRECTORY_FLAGS, dir_fd=state_fd)
+    try:
+        # O_EXCL makes the check and the registration one atomic step.
+        _write_new(approvals, _consumed_name(approval), b"")
+        os.fsync(approvals)
+    except FileExistsError as error:
+        raise ValueError(USED_APPROVAL) from error
+    finally:
+        os.close(approvals)
+
+
 def _stage(transaction, root_fd, actions, results):
     entries = []
     for number, action in enumerate(actions):
@@ -450,6 +534,14 @@ def apply_changes(root, state, supplied, approval):
             pass
         else:
             raise ValueError("A pending transaction must be recovered first")
+        if type(approval) is str and APPROVAL_TOKEN.match(approval):
+            # Before replanning: a rollback can leave the target in a state that no longer plans the same.
+            try:
+                os.stat(f"{APPROVALS}/{_consumed_name(approval)}", dir_fd=state_fd, follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+            else:
+                raise ValueError(USED_APPROVAL)
         checked = prepare_approval(root, supplied, approval)
         identity = _identity(root_fd, root)
         if identity != checked["target"]:
@@ -461,6 +553,8 @@ def apply_changes(root, state, supplied, approval):
             action["path"] not in allowed[action["action"]] for action in actions
         ):
             raise ValueError("This apply only supports approved changes to known files")
+        # Stays consumed even if the apply rolls back: a new preflight gives a new token.
+        _consume_approval(state_fd, approval)
         try:
             os.mkdir("pending", mode=0o700, dir_fd=state_fd)
         except FileExistsError as error:
@@ -492,12 +586,24 @@ def apply_changes(root, state, supplied, approval):
                                      + "; ".join(conflicts)) from error
                 raise
             modified = [entry for entry in entries if entry["kind"] == "modify"]
-            backup = _retire(state_fd, transaction, modified)
+            warnings = [message for message in supplied["inventory"]["limitations"]
+                        if message == GIT_TREE_WARNING]
+            backup = uuid4().hex if modified else None
+            terminal = _commit(state_fd)
+            # Past the commit point nothing may fail without reporting where the originals are.
+            # Originals move only after the commit, so recovery never undoes part of a finished apply.
+            try:
+                os.fsync(state_fd)
+                if modified:
+                    _keep_backups(state_fd, transaction, modified, backup, warnings)
+                _clear(state_fd, transaction, terminal)
+            except OSError:
+                warnings.append(f"Apply finished but cleanup failed; check {terminal}/"
+                                + (f" and backups/{backup}/" if modified else "")
+                                + " in the state directory")
             return {"created": [entry["path"] for entry in entries if entry["kind"] == "create"],
                     "modified": [entry["path"] for entry in modified], "backup": backup,
-                    "validated": validated, "checklist": list(CHECKLIST),
-                    "warnings": [message for message in supplied["inventory"]["limitations"]
-                                 if message == GIT_TREE_WARNING]}
+                    "validated": validated, "checklist": list(CHECKLIST), "warnings": warnings}
         finally:
             os.close(transaction)
 

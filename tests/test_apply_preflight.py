@@ -25,12 +25,25 @@ class ApplyPreflightTests(unittest.TestCase):
         self.assertEqual(supplied["plan_sha256"], plan(other)["plan_sha256"])
         original = prepare_approval(self.root, supplied)
         self.assertFalse(original["approved"])
-        self.assertFalse(original["write_available"])
         self.assertTrue(prepare_approval(self.root, supplied, original["approval_id"])["approved"])
         with self.assertRaisesRegex(ValueError, "does not match"):
             prepare_approval(other, supplied, original["approval_id"])
         self.assertFalse((self.root / "CLAUDE.md").exists())
         self.assertFalse((other / "CLAUDE.md").exists())
+
+    def test_approval_token_carries_a_nonce_bound_to_the_plan(self):
+        supplied = plan(self.root)
+        token = prepare_approval(self.root, supplied)["approval_id"]
+        self.assertNotEqual(token, prepare_approval(self.root, supplied)["approval_id"])
+        nonce, digest = token.split(".")
+        tampered = ("0" if nonce[0] != "0" else "1") + nonce[1:]
+        for bad in (f"{tampered}.{digest}", digest, f"{nonce}.{digest}.x", f"{nonce}."):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "does not match"):
+                prepare_approval(self.root, supplied, bad)
+        self.assertEqual(prepare_approval(self.root, supplied, token)["approval_id"], token)
+
+    def test_preflight_reports_write_available(self):
+        self.assertIs(prepare_approval(self.root, plan(self.root))["write_available"], True)
 
     def test_stale_plan_fails_after_destination_appears(self):
         supplied = plan(self.root)
