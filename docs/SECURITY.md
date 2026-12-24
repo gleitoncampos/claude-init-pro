@@ -25,3 +25,5 @@ O guard complementa o `permissions.deny` e não é fronteira de segurança. Bypa
 - script em arquivo executado depois (`bash script.sh`);
 - alias ou função definidos na sessão;
 - interpretadores com código inline, como `python -c`.
+
+A leitura é heurística, não um parser completo de bash: heredoc, `$'...'` e outras expansões não são interpretados. Para não perder comando atrás de comentário mal lido, o guard inspeciona o texto com e sem comentários e bloqueia se qualquer das leituras achar comando destrutivo; por isso um comentário como `true # ; rm -rf /` também bloqueia.

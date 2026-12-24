@@ -11,7 +11,7 @@ import sys
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 SEPARATORS = set(";&|()\n")
 # Single characters after which "#" starts a word; an escaped pair never matches.
-WORD_BREAKS = set(" \t\r\n;&|()<>")
+WORD_BREAKS = set(" \t\n;&|()<>")
 PREFIXES = {"sudo", "env", "command", "exec", "nice", "nohup"}
 OPTION_ARGUMENTS = {"sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"},
                     "env": {"-u", "-C", "-S"}, "exec": {"-a"}, "nice": {"-n"}}
@@ -42,7 +42,9 @@ def strip_comments(command):
         if quote == "'":
             quote = None if char == "'" else quote
         elif char == "\\":
-            kept.append(command[index:index + 2])
+            # A line continuation vanishes, as in bash: "a\\<newline>#b" is the word "a#b".
+            if command[index + 1:index + 2] != "\n":
+                kept.append(command[index:index + 2])
             index += 2
             continue
         elif quote == '"':
@@ -58,17 +60,19 @@ def strip_comments(command):
     return "".join(kept)
 
 
-def segments(command):
-    # Comments end at the newline even after a backslash, so they go before line continuations.
-    text = strip_comments(command).replace("\\\n", " ")
+def segments(command, raw=False):
+    """Split into word lists; the raw view keeps comments and ignores parse errors."""
+    text = (command if raw else strip_comments(command)).replace("\\\n", " ")
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace_split = True
     lexer.whitespace = " \t\r"
-    # Comments were already removed; "#" inside a word is literal, as in bash.
+    # "#" is never a comment here: view 1 stripped them, view 2 reads them as words.
     lexer.commenters = ""
     try:
         tokens = list(lexer)
     except ValueError:
+        if raw:
+            return
         raise Blocked("the command could not be parsed") from None
     current = []
     for token in tokens:
@@ -140,7 +144,8 @@ def check_git(arguments):
 def check_command(command, depth=0):
     if depth > MAX_DEPTH:
         raise Blocked("shell nesting is too deep to inspect")
-    for words in segments(command):
+    # The comment stripper is a heuristic, so the raw text is inspected as well.
+    for words in [*segments(command), *segments(command, raw=True)]:
         words = strip_prefixes(words)
         if not words:
             continue

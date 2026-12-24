@@ -62,6 +62,12 @@ class GuardScriptTests(unittest.TestCase):
             ("Bash", {"command": "echo ok # don't\ngit push -f origin main\necho done # can't"}),
             ("Bash", {"command": "true # 6\" pipe\ngit reset --hard\ntrue # 6\""}),
             ("Bash", {"command": "echo # trailing \\\nrm -rf /"}),
+            ("Bash", {"command": "echo x \\\n# don't\nrm -rf /\n# it's"}),
+            ("Bash", {"command": "true;\\\n# don't\nrm -rf /\n# it's"}),
+            ("Bash", {"command": "echo \"$(echo \"a # b\")\"; rm -rf /"}),
+            ("Bash", {"command": "git commit -m \"$(printf \"fix # 12\")\" && git push -f origin main"}),
+            ("Bash", {"command": "echo \"`echo \"a # b\"`\"; rm -rf /"}),
+            ("Bash", {"command": "echo $(date)#; rm -rf /"}), ("Bash", {"command": "echo a\r#; rm -rf /"}),
         ]
         for tool, tool_input in cases:
             with self.subTest(tool=tool, tool_input=tool_input):
