@@ -76,12 +76,17 @@ def render_settings(root, inventory, *, blocked=False):
     existing = inventory["existing_configuration"]
     if ".claude/settings.local.json" in existing:
         return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
-    if not blocked:
-        content = node_settings(inventory["facts"])
-        if content is not None:
-            if path in existing:
-                return plan_merge(root, path, "add_policy_rules", content)
-            return create_action(path, content)
+    if blocked:
+        if path in existing:
+            return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
+        return {"action": "deferred", "path": path,
+                "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal; "
+                          "manual review required."}
+    content = node_settings(inventory["facts"])
+    if content is not None:
+        if path in existing:
+            return plan_merge(root, path, "add_policy_rules", content)
+        return create_action(path, content)
     if path in existing:
         return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
     return {"action": "deferred", "path": path,

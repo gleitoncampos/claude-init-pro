@@ -14,6 +14,7 @@ MAX_EDIT_BYTES = 512 * 1024
 BEGIN = "<!-- init-pro:begin discovery -->"
 END = "<!-- init-pro:end -->"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+RAW_HTML = re.compile(r"^ {0,3}<(pre|script|style|textarea)(?:[\s>]|$)", re.IGNORECASE)
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
 
 
@@ -44,19 +45,25 @@ def read_editable(root, relative):
 def _marked_range(lines):
     markers = []
     fence = None
+    raw_html = None
     for index, line in enumerate(lines):
         text = line.rstrip("\r\n")
         match = FENCE.fullmatch(text)
-        if match:
+        html = RAW_HTML.match(text) if fence is None and raw_html is None else None
+        if html:
+            raw_html = f"</{html[1].lower()}>"
+        if match and raw_html is None:
             delimiter, info = match.groups()
             if fence is None:
                 fence = delimiter
             elif delimiter[0] == fence[0] and len(delimiter) >= len(fence) and not info.strip():
                 fence = None
         if text.lstrip().startswith("<!-- init-pro:"):
-            if fence is not None:
-                raise ValueError("Discovery markers inside a code fence are ambiguous")
+            if fence is not None or raw_html is not None:
+                raise ValueError("Discovery markers inside a code fence or raw HTML block are ambiguous")
             markers.append((index, text))
+        if raw_html is not None and raw_html in text.lower():
+            raw_html = None
     if [text for _, text in markers] != [BEGIN, END]:
         raise ValueError("Expected exactly one discovery section")
     return markers[0][0], markers[1][0]
@@ -70,7 +77,9 @@ def merge_discovery(original, generated):
     replacement = "".join(incoming[first:last + 1])
     if lines[start].endswith("\r\n"):
         replacement = replacement.replace("\n", "\r\n")
-    if not lines[stop].endswith("\n"):
+    elif lines[start].endswith("\r"):
+        replacement = replacement.replace("\n", "\r")
+    if not lines[stop].endswith(("\r", "\n")):
         replacement = replacement.rstrip("\r\n")
     merged = "".join(lines[:start]) + replacement + "".join(lines[stop + 1:])
     if len(merged.splitlines()) > 200:
@@ -78,8 +87,18 @@ def merge_discovery(original, generated):
     return merged.encode("utf-8"), replacement
 
 
+def _exact_number(convert):
+    def parse(text):
+        value = convert(text)
+        if json.dumps(value) != text:
+            raise ValueError("A number would change when the settings are rewritten")
+        return value
+    return parse
+
+
 def merge_settings(original, generated):
     target = parse_package(original.decode("utf-8"))
+    json.loads(original, parse_float=_exact_number(float), parse_int=_exact_number(int))
     if not isinstance(target, dict) or not isinstance(target.get("permissions"), dict):
         raise ValueError("Existing settings have no valid permissions object")
     permissions = target["permissions"]
