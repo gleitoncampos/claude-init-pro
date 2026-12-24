@@ -30,7 +30,7 @@ Na sessão, `/init-pro:init`. O manifesto de marketplace é preliminar e também
 - Sugere apenas comandos Node.js declarados por nome; não imprime corpo de scripts, não cria allowlists e não abre MCP ou arquivos de segredo. Os comandos detectados não são automaticamente confiáveis.
 - Gera diffs de criação de CLAUDE.md e de uma rule de testes com evidência. Para arquivos existentes, mostra apenas a nova seção gerenciada ou as regras propostas, sem expor o conteúdo anterior. Hash determinístico informativo, não mecanismo de aprovação.
 - Settings conservadores aparecem como proposta em Node.js, com allow vazio. As regras de permissão não substituem sandbox. Apply, rollback, hooks e validação em runtime estão pendentes. Não há garantia de segurança contra mudanças concorrentes no filesystem; usar em fixture/repo local confiável durante desenvolvimento.
-- Sem telemetria, sem rede, sem auto-commit no alvo. O projeto não tem licença de distribuição definida ainda.
+- Sem telemetria, sem rede, sem auto-commit no alvo. Distribuído sob a licença MIT ([LICENSE](LICENSE)).
 
 ## Documentação
 
