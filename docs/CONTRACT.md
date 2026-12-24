@@ -56,3 +56,14 @@ Use `python3 skills/init/scripts/detect.py --filesystem --root <alvo>` para emit
 A classificação usa uma área temporária e o Git instalado. Copia apenas índices ordinários, `.git/info/exclude` e arquivos `.gitignore` regulares e limitados. Aplica as regras de ignore por diretório antes da descida e mantém visíveis caminhos rastreados. Não carrega configuração, objetos, hooks ou filtros do alvo. Exclusões globais, worktrees com metadados externos e índices compartilhados ficam fora dessa leitura. A área temporária é removida após a consulta.
 
 O estado Git é `not_repository`, `unsupported`, `changes_detected` ou `unknown`. `changes_detected` sinaliza candidato não rastreado ou metadados diferentes dos do índice. A comparação não abre arquivos do projeto e não equivale a `git status`. Mudanças só no estágio, remoções e mudanças com metadados coincidentes podem ficar em `unknown`. `tracked_sensitive` lista apenas caminhos reconhecidos no índice, sem valores.
+
+## Pré-checagem do apply
+
+A pré-checagem da #11 pode ser executada contra um plano salvo. Ela replaneja o alvo, recusa alterações desde a revisão e verifica a identidade do diretório. O identificador de aprovação vincula o caminho absoluto, dispositivo, inode, hash do plano, precondições e lista vazia de hooks. Duas cópias com o mesmo hash de plano têm identificadores de aprovação distintos.
+
+```sh
+python3 skills/init/scripts/apply_preflight.py --root /caminho/do/projeto --plan-file /tmp/init-plan.json
+python3 skills/init/scripts/apply_preflight.py --root /caminho/do/projeto --plan-file /tmp/init-plan.json --approval ID_REVISADO
+```
+
+A primeira execução apresenta o identificador e as alterações esperadas. A segunda confere o identificador informado. Ele é uma confirmação de revisão explícita e não autentica um terceiro. O resultado tem `write_available: false`. O apply futuro deve verificar a aprovação e as precondições novamente junto à escrita, pela mesma raiz aberta. A pré-checagem não cria backups, não ativa hooks e não grava arquivos do alvo.
