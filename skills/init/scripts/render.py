@@ -9,6 +9,7 @@ from settings_policy import node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 TEST_DIRECTORIES = ("test", "tests")
+TEST_EVIDENCE = {"package.json:scripts.test", "pyproject.toml:tool.pytest.ini_options", "pytest.ini"}
 
 
 def _template(name, **values):
@@ -45,7 +46,7 @@ def render_instructions(root, inventory, ignored=()):
                and fact["value"] == fact["evidence"]}
     scopes = [name for name in TEST_DIRECTORIES if name in sources]
     test_command = next((item for item in inventory["commands"]
-                         if item["evidence"] == "package.json:scripts.test"), None)
+                         if item["evidence"] in TEST_EVIDENCE), None)
     path = ".claude/rules/tests.md"
     if scopes and test_command:
         rule = _template(
