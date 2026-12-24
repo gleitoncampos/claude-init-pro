@@ -53,6 +53,14 @@ class SettingsTests(unittest.TestCase):
     def test_no_evidence_keeps_settings_deferred(self):
         self.assertEqual(self.settings_actions()[0]["action"], "deferred")
 
+    def test_blocked_plan_reports_block_reason(self):
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+        (self.root / "package-lock.json").touch()
+        (self.root / ".gitignore").write_text("node_modules\n")
+        [action] = self.settings_actions()
+        self.assertEqual(action["action"], "deferred")
+        self.assertNotIn("No unambiguous Node.js evidence", action["reason"])
+
     def test_ambiguous_manager_never_proposes_settings(self):
         (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
         (self.root / "yarn.lock").touch()
