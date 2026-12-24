@@ -36,6 +36,8 @@ def segments(command):
     lexer = shlex.shlex(command.replace("\\\n", " "), posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace_split = True
     lexer.whitespace = " \t\r"
+    # "#" starts a comment only at the start of a word in bash; inspect the whole line instead.
+    lexer.commenters = ""
     try:
         tokens = list(lexer)
     except ValueError:

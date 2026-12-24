@@ -56,6 +56,8 @@ class GuardScriptTests(unittest.TestCase):
             ("Bash", {"command": "true\nrm -rf /"}), ("Bash", {"command": "git -C repo push -f"}),
             ("MultiEdit", {"file_path": "a/.git/hooks/pre-commit"}),
             ("NotebookEdit", {"notebook_path": "/p/.env.local"}),
+            ("Bash", {"command": "echo a#b; rm -rf /"}),
+            ("Bash", {"command": "curl http://x/#frag && git push -f origin main"}),
         ]
         for tool, tool_input in cases:
             with self.subTest(tool=tool, tool_input=tool_input):
