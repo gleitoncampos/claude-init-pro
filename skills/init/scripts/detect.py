@@ -103,8 +103,13 @@ def detect(root: Path) -> dict:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--filesystem", action="store_true", help="Return the bounded filesystem and Git report")
     args = parser.parse_args()
-    print(json.dumps(detect(args.root), ensure_ascii=False, indent=2, sort_keys=True))
+    if args.filesystem:
+        from project_inventory import inspect_project
+        print(json.dumps(inspect_project(args.root), indent=2, sort_keys=True))
+    else:
+        print(json.dumps(detect(args.root), ensure_ascii=False, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

@@ -34,3 +34,15 @@ O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena
 ## Aprovação futura
 
 O hash identifica o conteúdo do plano. O protocolo de apply da [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) deve exigir aprovação explícita vinculada à revisão do plano, à identidade do alvo, às precondições e à escolha de hooks. O apply deve revalidar esses vínculos antes da primeira escrita. Dois alvos de conteúdo idêntico podem compartilhar o hash e exigem aprovações próprias. A preview não gera nem consome aprovações.
+
+## Relatório de metadados do filesystem e Git
+
+`scan_filesystem` em `skills/init/scripts/filesystem.py` é a base da #5. A função percorre diretórios por descritor e devolve caminhos relativos de arquivos e avisos de exclusão ou leitura incompleta. Os limites padrão são 10.000 entradas, 12 níveis de subdiretório abaixo da raiz e 512 KiB por arquivo candidato. Se as entradas de um diretório excederem o orçamento restante, a função omite o diretório inteiro e registra o limite. Isso evita uma seleção que dependa da ordem de leitura do disco. A detecção de excesso usa uma entrada adicional por diretório inspecionado.
+
+A varredura lê somente metadados. Ela pula diretórios vendorizados conhecidos e sinaliza caminhos sensíveis conhecidos sem abrir arquivos. Durante a varredura, a função registra links simbólicos encontrados, incluindo links quebrados, sem segui-los. Na seleção da raiz informada pelo chamador, a função recusa um link no componente final. Componentes anteriores do caminho selecionado são resolvidos pelo sistema operacional. Descritores de diretório reduzem corridas entre a inspeção da entrada e a abertura. A leitura representa uma árvore em movimento. O resultado pode ficar incompleto se o alvo mudar durante a varredura.
+
+Use `python3 skills/init/scripts/detect.py --filesystem --root <alvo>` para emitir o relatório JSON v1 com `files`, `notices`, `incomplete` e `git`. O relatório é separado do inventário de sinais da preview e fica fora do hash do plano. `incomplete` indica limites, falhas de leitura ou metadados Git indisponíveis.
+
+A classificação usa uma área temporária e o Git instalado. Copia apenas índices ordinários, `.git/info/exclude` e arquivos `.gitignore` regulares e limitados. Aplica as regras de ignore por diretório antes da descida e mantém visíveis caminhos rastreados. Não carrega configuração, objetos, hooks ou filtros do alvo. Exclusões globais, worktrees com metadados externos e índices compartilhados ficam fora dessa leitura. A área temporária é removida após a consulta.
+
+O estado Git é `not_repository`, `unsupported`, `changes_detected` ou `unknown`. `changes_detected` sinaliza candidato não rastreado ou metadados diferentes dos do índice. A comparação não abre arquivos do projeto e não equivale a `git status`. Mudanças só no estágio, remoções e mudanças com metadados coincidentes podem ficar em `unknown`. `tracked_sensitive` lista apenas caminhos reconhecidos no índice, sem valores.
