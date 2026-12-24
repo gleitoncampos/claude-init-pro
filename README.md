@@ -28,7 +28,7 @@ Na sessão, `/init-pro:init`. O manifesto de marketplace é preliminar e também
 - Inspeção estática de sinais conhecidos na raiz, com limite de leitura por manifesto; não executa comandos do alvo. O planner ainda usa detecção na raiz; diante de `.gitignore` existente, o planner pede revisão em vez de propor criação.
 - O relatório opcional `detect.py --filesystem` usa Git para inventário recursivo limitado. Veja [contrato e limites](docs/CONTRACT.md#relatório-de-metadados-do-filesystem-e-git).
 - Sugere apenas comandos Node.js declarados por nome; não imprime corpo de scripts, não cria allowlists e não lê MCP/settings ou arquivos de segredo. Os comandos detectados não são automaticamente confiáveis.
-- Gera diff de criação de CLAUDE.md quando há evidência e não há bloqueios; preserva instruções existentes. Hash determinístico informativo, não mecanismo de aprovação.
+- Gera diffs de criação de CLAUDE.md e de uma rule de testes quando há evidência e não há bloqueios; preserva instruções existentes. Hash determinístico informativo, não mecanismo de aprovação.
 - Apply, merge, rollback, permissões, hooks e validação oficial estão pendentes. Não há garantia de segurança contra mudanças concorrentes no filesystem; usar em fixture/repo local confiável durante desenvolvimento.
 - Sem telemetria, sem rede, sem auto-commit no alvo. Distribuído sob a licença MIT ([LICENSE](LICENSE)).
 
