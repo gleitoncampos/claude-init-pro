@@ -22,6 +22,12 @@ BLOCK = [
     ("Bash", {"command": "env X=1 git reset --hard"}), ("Bash", {"command": "true && rm -rf /"}),
     ("Edit", {"file_path": ".env"}), ("Write", {"file_path": "/p/.env.production"}),
     ("Edit", {"file_path": ".git/config"}),
+    ("Bash", {"command": "echo \"$(echo \"a # b\")\"; rm -rf / # it's"}),
+    ("Bash", {"command": "git commit -m \"$(printf \"fix # 12\")\" && git push -f origin main # don't"}),
+    ("Bash", {"command": "git commit -m \"$(printf \"fix # 12\")\" && git push -f origin main\n# don't forget"}),
+    ("Bash", {"command": "echo \"`echo \"a # b\"`\"; git reset --hard # can't"}),
+    ("Bash", {"command": "echo $(date)#; rm -rf / # it's"}),
+    ("Bash", {"command": "bash -c 'echo \"$(echo \"a # b\")\"; rm -rf / # it'\"'\"'s'"}),
 ]
 ALLOW = [("Bash", {"command": "rm -rf node_modules/.cache"}), ("Bash", {"command": "git push origin feat/x"}),
          ("Edit", {"file_path": ".env.example"}), ("Edit", {"file_path": "src/git.ts"}),

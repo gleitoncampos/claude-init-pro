@@ -26,4 +26,4 @@ O guard complementa o `permissions.deny` e não é fronteira de segurança. Bypa
 - alias ou função definidos na sessão;
 - interpretadores com código inline, como `python -c`.
 
-A leitura é heurística, não um parser completo de bash: heredoc, `$'...'` e outras expansões não são interpretados. Para não perder comando atrás de comentário mal lido, o guard inspeciona o texto com e sem comentários e bloqueia se qualquer das leituras achar comando destrutivo; por isso um comentário como `true # ; rm -rf /` também bloqueia.
+A leitura é heurística, não um parser completo de bash: heredoc, `$'...'` e outras expansões não são interpretados. Como a remoção de comentários também é heurística, o guard inspeciona o texto sem comentários e o texto cru, com `#` lido como palavra comum, e bloqueia se qualquer das leituras achar comando destrutivo. Na leitura crua, um erro de parse, como o apóstrofo de `# it's`, descarta só o que vem depois dele. Isso reduz, sem eliminar, o risco de perder comando atrás de comentário mal lido, e faz um comentário como `true # ; rm -rf /` também bloquear.

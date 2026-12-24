@@ -61,19 +61,20 @@ def strip_comments(command):
 
 
 def segments(command, raw=False):
-    """Split into word lists; the raw view keeps comments and ignores parse errors."""
+    """Split into word lists; the raw view keeps comments and the tokens read before a parse error."""
     text = (command if raw else strip_comments(command)).replace("\\\n", " ")
     lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace_split = True
     lexer.whitespace = " \t\r"
     # "#" is never a comment here: view 1 stripped them, view 2 reads them as words.
     lexer.commenters = ""
+    tokens = []
     try:
-        tokens = list(lexer)
+        for token in lexer:
+            tokens.append(token)
     except ValueError:
-        if raw:
-            return
-        raise Blocked("the command could not be parsed") from None
+        if not raw:
+            raise Blocked("the command could not be parsed") from None
     current = []
     for token in tokens:
         if token and set(token) <= SEPARATORS:
