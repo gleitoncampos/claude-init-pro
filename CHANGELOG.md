@@ -5,6 +5,7 @@
 - Scaffold de plugin e marketplace preliminar.
 - Detector estático e planner read-only de escopo limitado.
 - Contrato v1 validado para inventário e plano somente leitura, com hash canônico portável.
+- Evidências Node.js para gerenciadores de pacotes e formatadores declarados.
 - Fixtures, testes unitários e workflow de CI.
 - Especificação original, roadmap e modelo de ameaças.
 - Apply e guardrails de runtime ainda não implementados.

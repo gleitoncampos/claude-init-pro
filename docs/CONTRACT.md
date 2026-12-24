@@ -7,7 +7,7 @@
 | Campo | Conteúdo |
 |---|---|
 | `schema_version` | Inteiro `1` |
-| `facts` | Registros com `kind`, `value`, `evidence` e `confidence`. Tipos aceitos são `stack`, `package_manager_signal` e `project_signal`. A preview emite confiança `declared`. |
+| `facts` | Registros com `kind`, `value`, `evidence` e `confidence`. Tipos aceitos são `stack`, `package_manager_signal`, `project_signal` e `formatter_signal`. A preview emite confiança `declared`. |
 | `commands` | Registros com `command`, `evidence` e `execution_review_required`, sempre `true`. |
 | `existing_configuration`, `sensitive_path_presence` | Listas de caminhos relativos ao alvo. Presença de caminho sensível não inclui conteúdo. |
 | `conflicts`, `limitations` | Listas de mensagens para revisão. |

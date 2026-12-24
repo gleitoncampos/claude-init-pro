@@ -8,10 +8,10 @@ import tomllib
 from pathlib import Path
 
 from contract import SCHEMA_VERSION, validate_inventory
+from node_detection import node_signals, parse_package
 
 MAX_BYTES = 512 * 1024
 LOCKS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "package-lock.json": "npm", "bun.lock": "bun", "bun.lockb": "bun", "uv.lock": "uv", "poetry.lock": "poetry", "Pipfile.lock": "pipenv"}
-KNOWN_SCRIPTS = ("build", "dev", "test", "lint", "format", "typecheck")
 CONFIGS = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/settings.json", ".claude/settings.local.json", ".claude/rules", ".claude/skills", ".claude/agents", ".claude/commands", ".mcp.json", ".gitignore")
 
 
@@ -52,7 +52,7 @@ def detect(root: Path) -> dict:
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError("Target must be a directory")
-    facts, conflicts, commands = [], [], []
+    facts, conflicts, commands, limitations = [], [], [], []
     def fact(kind, value, evidence):
         facts.append({"kind": kind, "value": value, "evidence": evidence, "confidence": "declared"})
     configs = [p for p in CONFIGS if present(root, p)]
@@ -62,23 +62,13 @@ def detect(root: Path) -> dict:
     locks = {p: m for p, m in LOCKS.items() if present(root, p)}
     for p, m in locks.items():
         fact("package_manager_signal", m, p)
-    node = load(root, "package.json", json.loads)
+    node = load(root, "package.json", parse_package)
     if present(root, "package.json"):
         fact("stack", "Node.js", "package.json")
         if node is None:
             conflicts.append("package.json is invalid, unreadable or exceeds the read limit.")
     if node is not None:
-        managers = {m for m in locks.values() if m in {"npm", "pnpm", "yarn", "bun"}}
-        declared = node.get("packageManager")
-        if isinstance(declared, str) and declared.split("@", 1)[0] in {"npm", "pnpm", "yarn", "bun"}:
-            managers.add(declared.split("@", 1)[0])
-        if len(managers) > 1:
-            conflicts.append("Conflicting Node.js package managers; choose manually.")
-        if len(managers) == 1 and isinstance(node.get("scripts"), dict):
-            manager = next(iter(managers))
-            for name in KNOWN_SCRIPTS:
-                if isinstance(node["scripts"].get(name), str) and node["scripts"][name].strip():
-                    commands.append({"command": f"{manager} run {name}", "evidence": f"package.json:scripts.{name}", "execution_review_required": True})
+        commands = node_signals(node, locks.values(), fact, conflicts, limitations)
     if present(root, "pyproject.toml"):
         fact("stack", "Python", "pyproject.toml")
         if load(root, "pyproject.toml", tomllib.loads) is None:
@@ -94,7 +84,7 @@ def detect(root: Path) -> dict:
     if ".mcp.json" in configs:
         conflicts.append("Existing MCP configuration requires manual secret-safe review; contents not read.")
     sensitive = [p for p in (".env", ".env.local", ".env.production", ".env.development", ".aws", "terraform.tfstate") if present(root, p)]
-    inventory = {"schema_version": SCHEMA_VERSION, "facts": facts, "commands": commands, "existing_configuration": configs, "sensitive_path_presence": sensitive, "conflicts": conflicts, "limitations": ["Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.", "No raw script bodies, secret files or existing Claude/MCP settings are read.", "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."]}
+    inventory = {"schema_version": SCHEMA_VERSION, "facts": facts, "commands": commands, "existing_configuration": configs, "sensitive_path_presence": sensitive, "conflicts": conflicts, "limitations": limitations + ["Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.", "No raw script bodies, secret files or existing Claude/MCP settings are read.", "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."]}
 
     validate_inventory(inventory)
     return inventory
