@@ -4,18 +4,18 @@ import argparse
 import json
 from pathlib import Path
 
-from contract import SCHEMA_VERSION, with_plan_hash
+from contract import HOOKS, SCHEMA_VERSION, with_plan_hash
 from detect import detect
 from merge import LOCAL_IGNORE_RULES, plan_ignore_edit
 from project_inventory import plan_ignore_status
 from render import render_instructions, render_settings
 
 
-def plan(root: Path) -> dict:
-    return plan_with_results(root)[0]
+def plan(root: Path, hooks=()) -> dict:
+    return plan_with_results(root, hooks)[0]
 
 
-def plan_with_results(root: Path) -> tuple[dict, dict[str, bytes]]:
+def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
     """Return the plan and the final bytes of each proposed creation or modification."""
     results = {}
     inventory = detect(root)
@@ -59,21 +59,29 @@ def plan_with_results(root: Path) -> tuple[dict, dict[str, bytes]]:
             actions.append(plan_ignore_edit(root, ignored, results))
     for p in (".claude/hooks/", ".mcp.json"):
         actions.append({"action": "deferred", "path": p, "reason": "Not implemented in the read-only preview."})
-    return with_plan_hash({
+    payload = {
         "schema_version": SCHEMA_VERSION,
         "mode": "dry-run",
         "apply_available": False,
         "inventory": inventory,
         "actions": actions,
-    }), results
+    }
+    # Omitted when empty, so plans without hooks keep their hash.
+    if hooks:
+        payload["hooks_requested"] = sorted(set(hooks))
+    return with_plan_hash(payload), results
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--dry-run", action="store_true", help="Default and only supported mode")
+    parser.add_argument("--hooks", type=lambda value: value.split(","), default=(),
+                        help=f"Comma-separated opt-in hooks: {', '.join(HOOKS)}")
     args = parser.parse_args()
-    print(json.dumps(plan(args.root), ensure_ascii=False, indent=2, sort_keys=True))
+    if set(args.hooks) - set(HOOKS):
+        parser.error(f"--hooks: hooks_requested accepts only {', '.join(HOOKS)}")
+    print(json.dumps(plan(args.root, args.hooks), ensure_ascii=False, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
