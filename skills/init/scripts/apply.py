@@ -132,6 +132,8 @@ def _retire(state_fd, transaction):
     terminal = "finished-" + uuid4().hex
     os.rename("pending", terminal, src_dir_fd=state_fd, dst_dir_fd=state_fd)
     os.fsync(state_fd)
+    # Rewind first: btrfs does not show entries created after the descriptor was opened.
+    os.lseek(transaction, 0, os.SEEK_SET)
     for name in os.listdir(transaction):
         os.unlink(name, dir_fd=transaction)
     os.rmdir(terminal, dir_fd=state_fd)
