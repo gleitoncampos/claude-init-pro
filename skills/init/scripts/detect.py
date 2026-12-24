@@ -10,9 +10,11 @@ from pathlib import Path
 from contract import SCHEMA_VERSION, validate_inventory
 from conventions import collect_conventions
 from node_detection import node_signals, parse_package
+from python_detection import python_signals
 
 MAX_BYTES = 512 * 1024
 LOCKS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "package-lock.json": "npm", "bun.lock": "bun", "bun.lockb": "bun", "uv.lock": "uv", "poetry.lock": "poetry", "Pipfile.lock": "pipenv"}
+PYTHON_SIGNALS = ("requirements.txt", "Pipfile.lock", "pytest.ini", "uv.lock", "poetry.lock")
 CONFIGS = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/settings.json", ".claude/settings.local.json", ".claude/rules", ".claude/skills", ".claude/agents", ".claude/commands", ".mcp.json", ".gitignore")
 
 
@@ -73,10 +75,16 @@ def detect(root: Path) -> dict:
             conflicts.append("package.json is invalid, unreadable or exceeds the read limit.")
     if node is not None:
         commands = node_signals(node, locks.values(), fact, conflicts, limitations)
+    pyproject = load(root, "pyproject.toml", tomllib.loads)
     if present(root, "pyproject.toml"):
         fact("stack", "Python", "pyproject.toml")
-        if load(root, "pyproject.toml", tomllib.loads) is None:
+        if pyproject is None:
             conflicts.append("pyproject.toml is invalid, unreadable or exceeds the read limit.")
+    else:
+        signal = next((p for p in PYTHON_SIGNALS if present(root, p)), None)
+        if signal:
+            fact("stack", "Python", signal)
+    commands += python_signals(pyproject, lambda p: present(root, p), locks.values(), fact, conflicts, limitations)
     for p, stack in [("go.mod", "Go"), ("Cargo.toml", "Rust"), ("pom.xml", "Java")]:
         if present(root, p):
             fact("stack", stack, p)
