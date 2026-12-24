@@ -89,7 +89,10 @@ class PythonDetectionTests(unittest.TestCase):
 
     def test_python_invalid_manifests_become_conflicts(self):
         self.write("pytest.ini")
-        for body in (b"[tool\n", b"a = 1\na = 2\n", b"\xff\xfe", b"x" * (512 * 1024 + 1)):
+        nested_array = b"a = " + b"[" * 5000 + b"]" * 5000
+        nested_table = b"a = " + b"{a=" * 5000 + b"1" + b"}" * 5000
+        for body in (b"[tool\n", b"a = 1\na = 2\n", b"\xff\xfe", b"x" * (512 * 1024 + 1),
+                     nested_array, nested_table):
             with self.subTest(body=body[:12]):
                 (self.root / "pyproject.toml").write_bytes(body)
                 inv = detect(self.root)

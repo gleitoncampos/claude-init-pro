@@ -47,7 +47,7 @@ def load(root: Path, relative: str, parser):
             return None
         value = parser(data.decode("utf-8"))
         return value if isinstance(value, dict) else None
-    except (OSError, ValueError, UnicodeError):
+    except (OSError, ValueError, UnicodeError, RecursionError):
         return None
 
 

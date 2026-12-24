@@ -79,6 +79,12 @@ class NodeDetectionTests(unittest.TestCase):
         self.assertEqual(inventory["commands"], [])
         self.assertTrue(inventory["conflicts"])
 
+    def test_deeply_nested_manifest_is_an_explicit_conflict(self):
+        (self.root / "package.json").write_text('{"a":' + "[" * 100_000 + "]" * 100_000 + "}")
+        inventory = detect(self.root)
+        self.assertEqual(inventory["commands"], [])
+        self.assertIn("package.json is invalid, unreadable or exceeds the read limit.", inventory["conflicts"])
+
     def test_incomplete_manifest_does_not_guess(self):
         self.manifest(scripts={"test": "fixture"}, devDependencies={"prettier": None})
         inventory = detect(self.root)
