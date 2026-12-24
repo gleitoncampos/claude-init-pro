@@ -58,6 +58,10 @@ class GuardScriptTests(unittest.TestCase):
             ("NotebookEdit", {"notebook_path": "/p/.env.local"}),
             ("Bash", {"command": "echo a#b; rm -rf /"}),
             ("Bash", {"command": "curl http://x/#frag && git push -f origin main"}),
+            ("Bash", {"command": "# don't\nrm -rf /\n# it's done"}),
+            ("Bash", {"command": "echo ok # don't\ngit push -f origin main\necho done # can't"}),
+            ("Bash", {"command": "true # 6\" pipe\ngit reset --hard\ntrue # 6\""}),
+            ("Bash", {"command": "echo # trailing \\\nrm -rf /"}),
         ]
         for tool, tool_input in cases:
             with self.subTest(tool=tool, tool_input=tool_input):
@@ -68,6 +72,8 @@ class GuardScriptTests(unittest.TestCase):
             ("Bash", {"command": "git clean -n"}), ("Bash", {"command": "git reset --soft HEAD~1"}),
             ("Bash", {"command": "rm -f build.log"}), ("Bash", {"command": "echo 'rm -rf /'"}),
             ("Write", {"file_path": "docs/env.md"}),
+            ("Bash", {"command": "echo hi # it's fine"}), ("Bash", {"command": "git status # don't worry"}),
+            ("Bash", {"command": "# rm -rf /\ngit status"}), ("Bash", {"command": "echo 'a # b' \"c # d\" \\# e"}),
         ]:
             with self.subTest(tool=tool, tool_input=tool_input):
                 result = run_guard({"tool_name": tool, "tool_input": tool_input})

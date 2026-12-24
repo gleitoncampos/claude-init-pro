@@ -10,6 +10,8 @@ import sys
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 SEPARATORS = set(";&|()\n")
+# Single characters after which "#" starts a word; an escaped pair never matches.
+WORD_BREAKS = set(" \t\r\n;&|()<>")
 PREFIXES = {"sudo", "env", "command", "exec", "nice", "nohup"}
 OPTION_ARGUMENTS = {"sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"},
                     "env": {"-u", "-C", "-S"}, "exec": {"-a"}, "nice": {"-n"}}
@@ -32,11 +34,37 @@ def check_path(path):
         raise Blocked(f"editing environment files is not allowed: {path}")
 
 
+def strip_comments(command):
+    """Drop bash comments: "#" outside quotes at the start of a word, up to the newline."""
+    kept, quote, index = [], None, 0
+    while index < len(command):
+        char = command[index]
+        if quote == "'":
+            quote = None if char == "'" else quote
+        elif char == "\\":
+            kept.append(command[index:index + 2])
+            index += 2
+            continue
+        elif quote == '"':
+            quote = None if char == '"' else quote
+        elif char in "'\"":
+            quote = char
+        elif char == "#" and (not kept or kept[-1] in WORD_BREAKS):
+            end = command.find("\n", index)
+            index = len(command) if end < 0 else end
+            continue
+        kept.append(char)
+        index += 1
+    return "".join(kept)
+
+
 def segments(command):
-    lexer = shlex.shlex(command.replace("\\\n", " "), posix=True, punctuation_chars=";&|()<>\n")
+    # Comments end at the newline even after a backslash, so they go before line continuations.
+    text = strip_comments(command).replace("\\\n", " ")
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=";&|()<>\n")
     lexer.whitespace_split = True
     lexer.whitespace = " \t\r"
-    # "#" starts a comment only at the start of a word in bash; inspect the whole line instead.
+    # Comments were already removed; "#" inside a word is literal, as in bash.
     lexer.commenters = ""
     try:
         tokens = list(lexer)
