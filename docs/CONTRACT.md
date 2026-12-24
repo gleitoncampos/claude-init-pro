@@ -33,7 +33,7 @@ O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena
 
 ## Propostas para arquivos existentes
 
-`propose_modify` inclui `path`, `strategy`, `preview`, `preconditions.exists: true`, `preconditions.original_sha256` e `result_sha256`. A prévia mostra apenas o texto novo produzido pelo plugin. Um diff unificado de arquivos existentes poderia revelar valores antigos ou linhas de contexto privadas. A prévia de modificação serve para revisão e não é um patch. O apply futuro deve recomputar o resultado a partir do arquivo atual e verificar os dois hashes.
+`propose_modify` inclui `path`, `strategy`, `preview`, `preconditions.exists: true`, `preconditions.original_sha256` e `result_sha256`. A prévia mostra apenas o texto novo produzido pelo plugin. Um diff unificado de arquivos existentes poderia revelar valores antigos ou linhas de contexto privadas. A prévia de modificação serve para revisão e não é um patch. O apply recomputa o resultado a partir do arquivo atual e verifica os dois hashes.
 
 - `managed_discovery` substitui uma única seção delimitada pelos marcadores de descoberta. Preserva os bytes fora da seção e exige revisão quando os marcadores são ausentes ou ambíguos.
 - `add_policy_rules` acrescenta regras fixas às listas de permissões `ask` e `deny`. Preserva chaves, valores e regras existentes. Quando há mudanças, o resultado é serializado como JSON indentado.
@@ -41,9 +41,9 @@ O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena
 
 O planner consulta regras de ignore de cada destino em uma área temporária. Ignorados ou resultados indisponíveis exigem revisão. Formatos Git fora do suporte do relatório ficam fora do merge automático. A inspeção e a proposta são somente leitura no alvo e não estabelecem que a árvore Git está limpa.
 
-## Aprovação futura
+## Aprovação
 
-O hash identifica o conteúdo do plano. O protocolo de apply da [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) deve exigir aprovação explícita vinculada à revisão do plano, à identidade do alvo, às precondições e à escolha de hooks. O apply deve revalidar esses vínculos antes da primeira escrita. Dois alvos de conteúdo idêntico podem compartilhar o hash e exigem aprovações próprias. A preview não gera nem consome aprovações.
+O hash identifica o conteúdo do plano. O protocolo de apply da [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) exige aprovação explícita vinculada à revisão do plano, à identidade do alvo, às precondições e à escolha de hooks. O apply revalida esses vínculos antes da primeira escrita. Dois alvos de conteúdo idêntico podem compartilhar o hash e exigem aprovações próprias. A preview não gera nem consome aprovações.
 
 ## Relatório de metadados do filesystem e Git
 
@@ -66,11 +66,11 @@ python3 skills/init/scripts/apply_preflight.py --root /caminho/do/projeto --plan
 python3 skills/init/scripts/apply_preflight.py --root /caminho/do/projeto --plan-file /tmp/init-plan.json --approval ID_REVISADO
 ```
 
-A primeira execução apresenta o identificador e as alterações esperadas. A segunda confere o identificador informado. Ele é uma confirmação de revisão explícita e não autentica um terceiro. O resultado tem `write_available: false`. O apply futuro deve verificar a aprovação e as precondições novamente junto à escrita, pela mesma raiz aberta. A pré-checagem não cria backups, não ativa hooks e não grava arquivos do alvo.
+A primeira execução apresenta o identificador e as alterações esperadas. A segunda confere o identificador informado. Ele é uma confirmação de revisão explícita e não autentica um terceiro. O resultado tem `write_available: true`: a aprovação pode ser consumida por `apply.py`. O payload do plano continua com `mode: "dry-run"` e `apply_available: false`, porque o plano não escreve. O apply verifica a aprovação e as precondições novamente junto à escrita, pela mesma raiz aberta. A pré-checagem não cria backups, não ativa hooks e não grava arquivos do alvo.
 
 ## Apply experimental para novos arquivos
 
-O apply da #11 roda pela CLI Python, separado de `/init-pro:init`. Ele aceita criações de `CLAUDE.md`, `.claude/rules/tests.md` e `.claude/settings.json` e modificações (`propose_modify`) de `CLAUDE.md`, `.claude/settings.json` e `.gitignore`. Planos com revisão manual são recusados. Use um diretório privado (`0700`) fora do projeto e no mesmo filesystem, em uma fixture descartável.
+O apply da #11 roda pela CLI Python. O `/init-pro:init` executa plano, preflight, aprovação explícita do `approval_id`, apply e, após interrupção, `--recover`; o estado padrão do comando é `${XDG_STATE_HOME:-$HOME/.local/state}/init-pro/<16 primeiros hex do SHA-256 do realpath do alvo>`, criado com `0700`. Ele aceita criações de `CLAUDE.md`, `.claude/rules/tests.md` e `.claude/settings.json` e modificações (`propose_modify`) de `CLAUDE.md`, `.claude/settings.json` e `.gitignore`. Planos com revisão manual são recusados. Use um diretório privado (`0700`) fora do projeto e no mesmo filesystem, em uma fixture descartável.
 
 ```sh
 mkdir -m 700 /caminho/privado/init-state

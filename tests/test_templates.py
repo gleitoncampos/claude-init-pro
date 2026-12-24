@@ -50,3 +50,13 @@ class TemplateTests(unittest.TestCase):
         (self.root / "tests").mkdir()
         (self.root / "AGENTS.md").write_text("Existing instructions\n")
         self.assertEqual(self.creations(), {})
+
+
+class SkillTests(unittest.TestCase):
+    def test_skill_documents_approval_before_apply(self):
+        text = (BASE / "skills/init/SKILL.md").read_text(encoding="utf-8")
+        for expected in ("apply_preflight.py", "apply.py --root", "--recover"):
+            self.assertIn(expected, text)
+        approval = "Only after the user explicitly says yes to that exact `approval_id`"
+        self.assertIn(approval, text)
+        self.assertLess(text.index(approval), text.index("apply.py --root"))

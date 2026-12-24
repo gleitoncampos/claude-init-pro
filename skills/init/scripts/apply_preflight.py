@@ -66,7 +66,7 @@ def prepare_approval(root, supplied, approval=None):
         **binding,
         "approval_id": approval_id,
         "approved": approval is not None,
-        "write_available": False,
+        "write_available": True,
         # Private: final bytes for apply; never serialized.
         "_results": results,
     }

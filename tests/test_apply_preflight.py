@@ -25,12 +25,14 @@ class ApplyPreflightTests(unittest.TestCase):
         self.assertEqual(supplied["plan_sha256"], plan(other)["plan_sha256"])
         original = prepare_approval(self.root, supplied)
         self.assertFalse(original["approved"])
-        self.assertFalse(original["write_available"])
         self.assertTrue(prepare_approval(self.root, supplied, original["approval_id"])["approved"])
         with self.assertRaisesRegex(ValueError, "does not match"):
             prepare_approval(other, supplied, original["approval_id"])
         self.assertFalse((self.root / "CLAUDE.md").exists())
         self.assertFalse((other / "CLAUDE.md").exists())
+
+    def test_preflight_reports_write_available(self):
+        self.assertIs(prepare_approval(self.root, plan(self.root))["write_available"], True)
 
     def test_stale_plan_fails_after_destination_appears(self):
         supplied = plan(self.root)
