@@ -1,4 +1,5 @@
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -88,3 +89,38 @@ class SettingsTests(unittest.TestCase):
         (directory / "settings.json").write_text("{}")
         [action] = self.settings_actions()
         self.assertEqual(action["action"], "review")
+
+    def created_settings(self, hooks):
+        [action] = [action for action in plan(self.root, hooks=hooks)["actions"]
+                    if action["path"] == ".claude/settings.json"]
+        self.assertEqual(action["action"], "propose_create")
+        return json.loads("".join(line[1:] for line in action["diff"].splitlines(keepends=True)[3:]))
+
+    def test_guard_settings_for_python_contains_only_hooks(self):
+        shutil.copytree(BASE / "tests/fixtures/python-uv", self.root, dirs_exist_ok=True)
+        settings = self.created_settings(("guard",))
+        self.assertEqual(set(settings), {"hooks"})
+        self.assertEqual(settings["hooks"], {"PreToolUse": [{
+            "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+            "hooks": [{"type": "command",
+                       "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.py", "timeout": 5}],
+        }]})
+
+    def test_guard_settings_for_node_keep_the_policy(self):
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+        settings = self.created_settings(("guard",))
+        self.assertEqual(set(settings), {"permissions", "hooks"})
+        self.assertEqual(settings["hooks"]["PreToolUse"][0]["hooks"][0]["timeout"], 5)
+
+    def test_format_alone_does_not_register_hooks(self):
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+        self.assertNotIn("hooks", self.created_settings(("format",)))
+
+    def test_existing_settings_with_guard_require_review(self):
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/settings.json").write_text('{"permissions": {}}')
+        actions = plan(self.root, hooks=("guard",))["actions"]
+        by_path = {action["path"]: action["action"] for action in actions}
+        self.assertEqual(by_path[".claude/settings.json"], "review")
+        self.assertNotEqual(by_path[".claude/hooks/guard.py"], "propose_create")

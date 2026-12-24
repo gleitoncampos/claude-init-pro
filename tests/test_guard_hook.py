@@ -1,0 +1,182 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+BASE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BASE / "skills/init/scripts"))
+from apply import apply_changes, validate_written
+from apply_preflight import prepare_approval
+from plan import plan
+
+GUARD = BASE / "skills/init/templates/hooks/guard.py"
+BLOCK = [
+    ("Bash", {"command": "rm -fr /"}), ("Bash", {"command": "/bin/rm -rf ~"}),
+    ("Bash", {"command": "command rm -rf ."}), ("Bash", {"command": "bash -c 'git push -f origin main'"}),
+    ("Bash", {"command": "env X=1 git reset --hard"}), ("Bash", {"command": "true && rm -rf /"}),
+    ("Edit", {"file_path": ".env"}), ("Write", {"file_path": "/p/.env.production"}),
+    ("Edit", {"file_path": ".git/config"}),
+]
+ALLOW = [("Bash", {"command": "rm -rf node_modules/.cache"}), ("Bash", {"command": "git push origin feat/x"}),
+         ("Edit", {"file_path": ".env.example"}), ("Edit", {"file_path": "src/git.ts"}),
+         ("Read", {"file_path": ".env"})]
+
+
+def run_guard(payload):
+    data = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+    return subprocess.run([sys.executable, GUARD], input=data, capture_output=True, timeout=5)
+
+
+class GuardScriptTests(unittest.TestCase):
+    def assert_blocked(self, tool, tool_input):
+        result = run_guard({"tool_name": tool, "tool_input": tool_input})
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertTrue(result.stderr.startswith(b"init-pro guard:"), result.stderr)
+        self.assertEqual(len(result.stderr.decode().splitlines()), 1)
+
+    def test_guard_blocks_wrapped_destructive_commands(self):
+        for tool, tool_input in BLOCK:
+            with self.subTest(tool=tool, tool_input=tool_input):
+                self.assert_blocked(tool, tool_input)
+
+    def test_guard_blocks_other_documented_forms(self):
+        cases = [
+            ("Bash", {"command": "sudo rm -r -f *"}), ("Bash", {"command": "nohup nice -n 5 rm -Rf /"}),
+            ("Bash", {"command": "ls | /usr/bin/rm -f -r ~"}), ("Bash", {"command": "sleep 1 & rm -rf ."}),
+            ("Bash", {"command": "false || git push --force-with-lease origin x"}),
+            ("Bash", {"command": "git push --force origin x"}), ("Bash", {"command": "git clean -fd"}),
+            ("Bash", {"command": "git clean -d -f"}), ("Bash", {"command": "exec git reset --hard HEAD~1"}),
+            ("Bash", {"command": "sh -c \"zsh -c 'bash -c \\\"rm -rf /\\\"'\""}),
+            ("Bash", {"command": "true\nrm -rf /"}), ("Bash", {"command": "git -C repo push -f"}),
+            ("MultiEdit", {"file_path": "a/.git/hooks/pre-commit"}),
+            ("NotebookEdit", {"notebook_path": "/p/.env.local"}),
+        ]
+        for tool, tool_input in cases:
+            with self.subTest(tool=tool, tool_input=tool_input):
+                self.assert_blocked(tool, tool_input)
+
+    def test_guard_allows_legitimate_actions(self):
+        for tool, tool_input in ALLOW + [
+            ("Bash", {"command": "git clean -n"}), ("Bash", {"command": "git reset --soft HEAD~1"}),
+            ("Bash", {"command": "rm -f build.log"}), ("Bash", {"command": "echo 'rm -rf /'"}),
+            ("Write", {"file_path": "docs/env.md"}),
+        ]:
+            with self.subTest(tool=tool, tool_input=tool_input):
+                result = run_guard({"tool_name": tool, "tool_input": tool_input})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, b"")
+
+    def test_guard_invalid_input_fails_closed(self):
+        for payload in (b"{", b"[]", {"tool_name": 1}, {"tool_name": "Bash", "tool_input": {}},
+                        {"tool_name": "Edit", "tool_input": {"file_path": 3}}):
+            with self.subTest(payload=payload):
+                result = run_guard(payload)
+                self.assertEqual(result.returncode, 2)
+                self.assertTrue(result.stderr.startswith(b"init-pro guard:"))
+
+    def test_guard_nesting_beyond_depth_three_is_blocked(self):
+        nested = "true"
+        for _ in range(4):
+            nested = "bash -c " + json.dumps(nested)
+        self.assert_blocked("Bash", {"command": nested})
+
+    def test_guard_is_fast_and_offline(self):
+        payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git status"}}).encode()
+        start = time.monotonic()
+        for _ in range(200):
+            self.assertEqual(run_guard(payload).returncode, 0)
+        self.assertLess(time.monotonic() - start, 10)
+        source = GUARD.read_text(encoding="utf-8")
+        for word in ("socket", "urllib", "http", "subprocess"):
+            self.assertNotIn(word, source)
+        self.assertTrue(source.endswith("\n"))
+
+
+class GuardPlanTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        self.root = self.base / "project"
+        self.root.mkdir()
+        self.state = self.base / "state"
+        self.state.mkdir(mode=0o700)
+
+    def node(self):
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+
+    def action(self, result, path):
+        return next(action for action in result["actions"] if action["path"] == path)
+
+    def created_json(self, action):
+        return json.loads("".join(line[1:] for line in action["diff"].splitlines(keepends=True)[3:]))
+
+    def test_settings_registers_guard_only_when_requested(self):
+        self.node()
+        without = plan(self.root)
+        self.assertNotIn("hooks", self.created_json(self.action(without, ".claude/settings.json")))
+        self.assertEqual(self.action(without, ".claude/hooks/")["action"], "deferred")
+        self.assertFalse(any(a["path"] == ".claude/hooks/guard.py" for a in without["actions"]))
+        guarded = plan(self.root, hooks=("guard",))
+        diff = self.action(guarded, ".claude/settings.json")["diff"]
+        self.assertIn("guard.py", diff)
+        self.assertIn('"timeout": 5', diff)
+        self.assertFalse(any(a["path"] == ".claude/hooks/" for a in guarded["actions"]))
+        script = self.action(guarded, ".claude/hooks/guard.py")
+        self.assertEqual(script["action"], "propose_create")
+        content = "".join(line[1:] for line in script["diff"].splitlines(keepends=True)[3:])
+        self.assertEqual(content.encode("utf-8"), GUARD.read_bytes())
+        paths = [a["path"] for a in guarded["actions"]]
+        self.assertLess(paths.index(".claude/hooks/guard.py"), paths.index(".claude/settings.json"))
+
+    def test_existing_guard_script_is_never_overwritten(self):
+        self.node()
+        (self.root / ".claude/hooks").mkdir(parents=True)
+        (self.root / ".claude/hooks/guard.py").write_text("print('mine')\n")
+        result = plan(self.root, hooks=("guard",))
+        self.assertEqual(self.action(result, ".claude/hooks/guard.py")["action"], "review")
+
+    def test_hooks_only_plan_applies_guard_with_mode_0700(self):
+        shutil.copytree(BASE / "tests/fixtures/python-uv", self.root, dirs_exist_ok=True)
+        saved = plan(self.root, hooks=("guard",))
+        checked = prepare_approval(self.root, saved)
+        result = apply_changes(self.root, self.state, saved, checked["approval_id"])
+        self.assertIn(".claude/hooks/guard.py", result["created"])
+        script = self.root / ".claude/hooks/guard.py"
+        self.assertEqual(stat.S_IMODE(script.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE((self.root / ".claude/hooks").stat().st_mode), 0o700)
+        self.assertEqual(script.read_bytes(), GUARD.read_bytes())
+        self.assertEqual(stat.S_IMODE((self.root / ".claude/settings.json").stat().st_mode), 0o600)
+
+    def test_refused_guard_is_not_registered(self):
+        self.node()
+        saved = plan(self.root)
+        apply_changes(self.root, self.state, saved, prepare_approval(self.root, saved)["approval_id"])
+        self.assertFalse((self.root / ".claude/hooks").exists())
+        settings = json.loads((self.root / ".claude/settings.json").read_text())
+        self.assertNotIn("hooks", settings)
+
+    def test_hook_script_mode_is_validated(self):
+        path = ".claude/hooks/guard.py"
+        target = self.root / path
+        target.parent.mkdir(parents=True)
+        target.write_bytes(GUARD.read_bytes())
+        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        os.chmod(target, 0o700)
+        validate_written(fd, [path])
+        for mode in (0o600, 0o755, 0o750):
+            with self.subTest(mode=oct(mode)):
+                os.chmod(target, mode)
+                with self.assertRaisesRegex(ValueError, f"Post-apply validation failed: {path}"):
+                    validate_written(fd, [path])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -16,7 +16,7 @@ from contract import SHA256
 from detect import GIT_TREE_WARNING
 from node_detection import parse_package
 
-CREATE_PATHS = {"CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md"}
+CREATE_PATHS = {"CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md", ".claude/hooks/guard.py"}
 MODIFY_PATHS = {"CLAUDE.md", ".claude/settings.json", ".gitignore"}
 READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 NEW_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
@@ -88,9 +88,15 @@ def _parent(root_fd, path, *, create=False):
         os.close(fd)
 
 
-def _write_new(directory, name, payload):
+def _is_hook_script(path):
+    return path.startswith(".claude/hooks/") and path.endswith(".py")
+
+
+def _write_new(directory, name, payload, mode=0o600):
     fd = os.open(name, NEW_FLAGS, 0o600, dir_fd=directory)
     with os.fdopen(fd, "wb") as stream:
+        if mode != 0o600:
+            os.fchmod(stream.fileno(), mode)
         stream.write(payload)
         stream.flush()
         os.fsync(stream.fileno())
@@ -353,9 +359,11 @@ def validate_written(root_fd, paths):
     for path in paths:
         try:
             with _parent(root_fd, path) as (parent, filename):
-                data, _ = _read_regular(parent, filename)
+                data, info = _read_regular(parent, filename)
             text = data.decode("utf-8")
-            if path == ".claude/settings.json":
+            if _is_hook_script(path):
+                valid = stat.S_IMODE(info.st_mode) == 0o700
+            elif path == ".claude/settings.json":
                 valid = isinstance(parse_package(text), dict)
             elif path.startswith(".claude/rules/") and path.endswith(".md"):
                 valid = _valid_rule(text)
@@ -517,7 +525,7 @@ def _stage(transaction, root_fd, actions, results):
         if content_hash != action["result_sha256"]:
             raise ValueError("Change no longer matches the approved output")
         filename = f"file-{number}"
-        info = _write_new(transaction, filename, content)
+        info = _write_new(transaction, filename, content, 0o700 if _is_hook_script(path) else 0o600)
         entry.update({"stage": filename, "sha256": content_hash,
                       "device": info.st_dev, "inode": info.st_ino})
         entries.append(entry)

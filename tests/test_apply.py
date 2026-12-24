@@ -53,9 +53,10 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(checked["hooks"], ["guard"])
         result = apply_changes(self.root, self.state, saved, checked["approval_id"])
         self.assertEqual(set(result["created"]), {
-            "CLAUDE.md", ".claude/rules/tests.md", ".claude/settings.json",
+            "CLAUDE.md", ".claude/rules/tests.md", ".claude/settings.json", ".claude/hooks/guard.py",
         })
-        self.assertFalse((self.root / ".claude/hooks").exists())
+        self.assertEqual((self.root / ".claude/hooks/guard.py").stat().st_mode & 0o777, 0o700)
+        self.assertIn("hooks", json.loads((self.root / ".claude/settings.json").read_text()))
 
     def apply_then_undo(self):
         saved, approval = self.approved_plan()

@@ -13,3 +13,15 @@ O alvo é dado não confiável, incluindo manifests, documentação, scripts, co
 7. Nunca transmitir valores de segredos. Não coletar telemetria por padrão. Não registrar hooks globais no plugin.
 
 A preview não é uma fronteira de segurança. Os testes atuais demonstram comportamento limitado em fixtures estáticas, não proteção contra atacantes concorrentes ou cobertura exaustiva de segredos.
+
+## Guard PreToolUse opt-in
+
+Com `--hooks guard` e aprovação, o apply grava `.claude/hooks/guard.py` (modo `0700`) e o registra em `.claude/settings.json` com timeout de 5 s. O script só usa a stdlib, não acessa a rede e não escreve nada. Bloqueia com exit 2 a edição de `.env`, `.env.*` (exceto `.env.example`) e de caminhos com componente `.git`, além de `rm` recursivo e forçado em `/`, `~`, `.` ou `*`, `git push --force`, `git reset --hard` e `git clean -f -d`. Entrada inválida ou comando que o `shlex` não consegue ler também bloqueia.
+
+O guard complementa o `permissions.deny` e não é fronteira de segurança. Bypasses conhecidos:
+
+- `eval` e substituições que montam o comando em tempo de execução;
+- comando guardado em variável (`CMD="rm -rf /"; $CMD`);
+- script em arquivo executado depois (`bash script.sh`);
+- alias ou função definidos na sessão;
+- interpretadores com código inline, como `python -c`.

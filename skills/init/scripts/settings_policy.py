@@ -1,6 +1,7 @@
-"""Static, review-required settings for projects with Node.js evidence."""
+"""Static, review-required settings for projects with Node.js evidence and opt-in hooks."""
 
 import json
+from typing import Sequence
 
 ASK = ("Bash(git push *)",)
 DENY = (
@@ -27,6 +28,17 @@ MANAGER_ASK = {
     "yarn": "Bash(yarn add *)",
     "bun": "Bash(bun add *)",
 }
+
+GUARD_ENTRY = {
+    "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash",
+    "hooks": [{"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.py",
+               "timeout": 5}],
+}
+
+
+def hook_entries(hooks: Sequence[str]) -> dict:
+    """Return the value of the settings "hooks" key for the requested hooks."""
+    return {"PreToolUse": [GUARD_ENTRY]} if "guard" in hooks else {}
 
 
 def node_settings(facts):
