@@ -105,4 +105,4 @@ O smoke da preview em [#26](https://github.com/gleitoncampos/claude-init-pro/iss
 - Exija testes automatizados aprovados e revisão adversarial antes do merge. Nunca faça merge automático de código sem validação.
 - Siga Conventional Commits, atualize o [changelog](../CHANGELOG.md) quando aplicável e adote SemVer nas releases.
 - Nunca versione credenciais ou segredos. Siga o [modelo de ameaças](SECURITY.md).
-- A escolha da licença permanece pendente de decisão do mantenedor.
+- Licença MIT, escolhida pelo mantenedor em 2026-12-23.
