@@ -47,6 +47,35 @@ class ApplyTests(unittest.TestCase):
                              for item in plan(self.root)["actions"]))
         self.assertFalse((self.state / "pending").exists())
 
+    def apply_then_undo(self):
+        saved, approval = self.approved_plan()
+        apply_changes(self.root, self.state, saved, approval)
+        shutil.rmtree(self.root / ".claude")
+        (self.root / "CLAUDE.md").unlink()
+        return saved, approval
+
+    def test_consumed_approval_is_refused_without_writing(self):
+        saved, approval = self.apply_then_undo()
+        with self.assertRaisesRegex(ValueError, "already used"):
+            apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual(sorted(path.name for path in self.root.iterdir()), ["package.json", "tests"])
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_new_preflight_gives_a_new_approval_that_applies(self):
+        saved, approval = self.apply_then_undo()
+        again, fresh = self.approved_plan()
+        self.assertNotEqual(fresh, approval)
+        self.assertEqual(len(apply_changes(self.root, self.state, again, fresh)["created"]), 3)
+
+    def test_approval_stays_consumed_after_rollback(self):
+        saved, approval = self.approved_plan()
+        with patch("apply.validate_written", side_effect=ValueError("Post-apply validation failed: CLAUDE.md")):
+            with self.assertRaisesRegex(ValueError, "Post-apply"):
+                apply_changes(self.root, self.state, saved, approval)
+        self.assertFalse((self.root / "CLAUDE.md").exists())
+        with self.assertRaisesRegex(ValueError, "already used"):
+            apply_changes(self.root, self.state, saved, approval)
+
     def test_rejects_unapproved_or_other_target(self):
         saved, approval = self.approved_plan()
         another = self.base / "another"
@@ -381,6 +410,93 @@ apply.apply_changes(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[
         self.assertEqual({path: (self.root / path).read_bytes() for path in applied}, applied)
         self.assertTrue(any(file.read_bytes() == original
                             for file in self.state.rglob("*") if file.is_file()))
+
+    def rollback_race(self, second_save=None):
+        """Fail validation; an editor saves CLAUDE.md right after rollback checks it (and again after take-out)."""
+        import apply
+        saved, approval = self.approved_plan()
+        matches, read = apply._file_matches, apply._read_regular
+        claude = self.root / "CLAUDE.md"
+        armed = []
+
+        def save(data):
+            (self.root / "save.tmp").write_bytes(data)
+            os.replace(self.root / "save.tmp", claude)
+
+        def check_then_save(directory, filename, entry):
+            result = matches(directory, filename, entry)
+            if armed == ["rollback"] and entry["path"] == "CLAUDE.md":
+                armed.append("saved")
+                save(b"save1")
+            return result
+
+        def save_again(directory, name, **kwargs):
+            if second_save and name.startswith("rollback-") and armed == ["rollback", "saved"]:
+                armed.append("saved again")
+                save(second_save)
+            return read(directory, name, **kwargs)
+
+        def fail(root_fd, paths):
+            armed.append("rollback")
+            raise ValueError("Post-apply validation failed: CLAUDE.md")
+
+        with patch("apply._file_matches", side_effect=check_then_save), \
+                patch("apply._read_regular", side_effect=save_again), \
+                patch("apply.validate_written", side_effect=fail):
+            with self.assertRaises(ValueError) as caught:
+                apply_changes(self.root, self.state, saved, approval)
+        self.assertIn("saved", armed)
+        return str(caught.exception)
+
+    def test_rollback_of_creation_keeps_concurrent_save(self):
+        message = self.rollback_race()
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"save1")
+        self.assertIn("rollback left conflicts: CLAUDE.md", message)
+        self.assertFalse((self.root / ".claude/settings.json").exists())
+
+    def test_rollback_of_modification_keeps_concurrent_save(self):
+        original = self.manual_claude()
+        message = self.rollback_race()
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"save1")
+        [retained] = (self.state / "backups").glob("*/CLAUDE.md")
+        self.assertEqual(retained.read_bytes(), original)
+        location = f"backups/{retained.parent.name}/CLAUDE.md"
+        self.assertIn(location, message)
+        self.assert_recover_reports(location)
+
+    def test_rollback_keeps_save_displaced_by_second_save(self):
+        message = self.rollback_race(second_save=b"save2")
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"save2")
+        [kept] = (self.state / "pending").glob("rollback-*")
+        self.assertEqual(kept.read_bytes(), b"save1")
+        location = f"pending/{kept.name}"
+        self.assertIn(location, message)
+        for _ in range(2):
+            self.assertTrue(any(location in item for item in recover_creations(self.root, self.state)["conflicts"]))
+        self.assertEqual(kept.read_bytes(), b"save1")
+
+    def test_backup_mode_failure_after_commit_still_reports_backup(self):
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        with patch("apply.os.fchmod", side_effect=PermissionError(1, "Operation not permitted")):
+            result = apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual(result["modified"], ["CLAUDE.md"])
+        backup = self.state / "backups" / result["backup"] / "CLAUDE.md"
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertTrue(any("CLAUDE.md" in warning and "0600" in warning for warning in result["warnings"]))
+        self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
+
+    def test_failure_moving_backups_after_commit_reports_location(self):
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        with patch("apply._keep_backups", side_effect=OSError("simulated")):
+            result = apply_changes(self.root, self.state, saved, approval)
+        [action] = [a for a in saved["actions"] if a["path"] == "CLAUDE.md"]
+        [finished] = self.state.glob("finished-*")
+        [backup] = finished.glob("backup-*")
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertTrue(any(finished.name in warning for warning in result["warnings"]))
+        self.assertEqual(hashlib.sha256((self.root / "CLAUDE.md").read_bytes()).hexdigest(), action["result_sha256"])
 
     def test_state_directory_must_be_outside_target(self):
         saved, approval = self.approved_plan()

@@ -14,4 +14,5 @@
 - Apply experimental pela CLI Python para novos arquivos e modificações aprovadas, com backup privado, aprovação e recuperação. Guardrails de runtime ainda estão pendentes.
 - Validação pós-apply dos arquivos escritos, com rollback em falha, e relatório com `validated`, `checklist` e `warnings`.
 - Comando `/init-pro:init` expõe preflight, apply após aprovação explícita e recover.
+- O `approval_id` passa a ser `<nonce>.<digest>`, novo a cada preflight e consumido pelo apply: reaplicar exige nova aprovação.
 - Licença MIT.

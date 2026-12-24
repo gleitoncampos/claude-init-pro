@@ -31,6 +31,17 @@ class ApplyPreflightTests(unittest.TestCase):
         self.assertFalse((self.root / "CLAUDE.md").exists())
         self.assertFalse((other / "CLAUDE.md").exists())
 
+    def test_approval_token_carries_a_nonce_bound_to_the_plan(self):
+        supplied = plan(self.root)
+        token = prepare_approval(self.root, supplied)["approval_id"]
+        self.assertNotEqual(token, prepare_approval(self.root, supplied)["approval_id"])
+        nonce, digest = token.split(".")
+        tampered = ("0" if nonce[0] != "0" else "1") + nonce[1:]
+        for bad in (f"{tampered}.{digest}", digest, f"{nonce}.{digest}.x", f"{nonce}."):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "does not match"):
+                prepare_approval(self.root, supplied, bad)
+        self.assertEqual(prepare_approval(self.root, supplied, token)["approval_id"], token)
+
     def test_preflight_reports_write_available(self):
         self.assertIs(prepare_approval(self.root, plan(self.root))["write_available"], True)
 

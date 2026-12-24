@@ -6,13 +6,16 @@ import hmac
 import json
 import os
 from pathlib import Path
+import re
+import secrets
 
-from contract import SHA256, canonical_bytes, validate_plan
+from contract import canonical_bytes, validate_plan
 from node_detection import parse_package
 from plan import plan_with_results
 
 MAX_PLAN_BYTES = 1024 * 1024
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+APPROVAL_TOKEN = re.compile(r"([0-9a-f]{32})\.([0-9a-f]{64})\Z")
 
 
 def _root_identity(root):
@@ -56,11 +59,12 @@ def prepare_approval(root, supplied, approval=None):
             for action in actions
         ],
     }
-    approval_id = hashlib.sha256(canonical_bytes(binding)).hexdigest()
-    if approval is not None and (
-        type(approval) is not str or not SHA256.fullmatch(approval)
-        or not hmac.compare_digest(approval, approval_id)
-    ):
+    # A fresh nonce per preflight makes each approval single-use: apply consumes the token.
+    token = APPROVAL_TOKEN.match(approval) if type(approval) is str else None
+    nonce = token.group(1) if token else secrets.token_hex(16)
+    digest = hashlib.sha256(canonical_bytes({**binding, "nonce": nonce})).hexdigest()
+    approval_id = f"{nonce}.{digest}"
+    if approval is not None and (token is None or not hmac.compare_digest(token.group(2), digest)):
         raise ValueError("Approval does not match the current plan and target")
     return {
         **binding,
