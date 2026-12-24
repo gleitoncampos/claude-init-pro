@@ -11,3 +11,4 @@
 - Fixtures, testes unitários e workflow de CI.
 - Especificação original, roadmap e modelo de ameaças.
 - Apply experimental de novos arquivos pela CLI Python, com aprovação e recuperação. Modificações e guardrails de runtime ainda estão pendentes.
+- Licença MIT.
