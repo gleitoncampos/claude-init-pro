@@ -196,10 +196,9 @@ def _keep_backups(state_fd, transaction, entries, name, warnings):
 
 
 def _commit(state_fd):
-    """Rename pending out of reach of recovery; return the terminal folder name."""
+    """Rename pending out of reach of recovery; the caller syncs and handles any later failure."""
     terminal = "finished-" + uuid4().hex
     os.rename("pending", terminal, src_dir_fd=state_fd, dst_dir_fd=state_fd)
-    os.fsync(state_fd)
     return terminal
 
 
@@ -213,7 +212,9 @@ def _clear(state_fd, transaction, terminal):
 
 
 def _retire(state_fd, transaction):
-    _clear(state_fd, transaction, _commit(state_fd))
+    terminal = _commit(state_fd)
+    os.fsync(state_fd)
+    _clear(state_fd, transaction, terminal)
 
 
 def _rollback_name(entry):
@@ -592,6 +593,7 @@ def apply_changes(root, state, supplied, approval):
             # Past the commit point nothing may fail without reporting where the originals are.
             # Originals move only after the commit, so recovery never undoes part of a finished apply.
             try:
+                os.fsync(state_fd)
                 if modified:
                     _keep_backups(state_fd, transaction, modified, backup, warnings)
                 _clear(state_fd, transaction, terminal)

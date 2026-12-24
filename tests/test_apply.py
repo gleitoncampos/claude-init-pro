@@ -498,6 +498,32 @@ apply.apply_changes(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[
         self.assertTrue(any(finished.name in warning for warning in result["warnings"]))
         self.assertEqual(hashlib.sha256((self.root / "CLAUDE.md").read_bytes()).hexdigest(), action["result_sha256"])
 
+    def test_fsync_failure_right_after_commit_reports_location(self):
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        rename, fsync = os.rename, os.fsync
+        committed = []
+
+        def mark_commit(src, dst, **kwargs):
+            rename(src, dst, **kwargs)
+            if src == "pending" and str(dst).startswith("finished-"):
+                committed.append(dst)
+
+        def fail_after_commit(fd):
+            if len(committed) == 1:
+                committed.append("failed")
+                raise OSError(5, "Input/output error")
+            fsync(fd)
+
+        with patch("apply.os.rename", side_effect=mark_commit), \
+                patch("apply.os.fsync", side_effect=fail_after_commit):
+            result = apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual(committed[1], "failed")
+        [finished] = self.state.glob("finished-*")
+        [backup] = finished.glob("backup-*")
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertTrue(any(finished.name in warning for warning in result["warnings"]))
+
     def test_state_directory_must_be_outside_target(self):
         saved, approval = self.approved_plan()
         state = self.root / "local"
