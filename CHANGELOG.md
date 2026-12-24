@@ -7,3 +7,4 @@
 - Fixtures, testes unitários e workflow de CI.
 - Especificação original, roadmap e modelo de ameaças.
 - Apply e guardrails de runtime ainda não implementados.
+- Licença MIT.
