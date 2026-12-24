@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -49,3 +50,20 @@ class ProjectConventionsTests(unittest.TestCase):
         self.create("biome.json", "FIXTURE_PRIVATE_BODY")
         inventory = detect(self.root)
         self.assertTrue(any("formatters" in line for line in inventory["conflicts"]))
+
+    def test_toml_prettier_and_typescript_eslint_configs_are_detected(self):
+        for name in (".prettierrc.toml", "biome.json", "eslint.config.mts"):
+            self.create(name, "FIXTURE_PRIVATE_BODY")
+        inventory = detect(self.root)
+        sources = {(fact["value"], fact["evidence"]) for fact in inventory["facts"]}
+        self.assertIn(("prettier", ".prettierrc.toml"), sources)
+        self.assertIn(("eslint", "eslint.config.mts"), sources)
+        self.assertTrue(any("formatters" in line for line in inventory["conflicts"]))
+
+    @unittest.skipIf(os.geteuid() == 0, "root ignores directory permissions")
+    def test_unsearchable_convention_directory_does_not_abort(self):
+        self.create(".circleci/config.yml")
+        os.chmod(self.root / ".circleci", 0)
+        self.addCleanup(os.chmod, self.root / ".circleci", 0o755)
+        inventory = detect(self.root)
+        self.assertNotIn("CircleCI", {fact["value"] for fact in inventory["facts"]})
