@@ -7,6 +7,7 @@
 - Contrato v1 validado para inventário e plano somente leitura, com hash canônico portável.
 - Evidências Node.js para gerenciadores de pacotes e formatadores declarados.
 - Sinais estáticos de CI, diretórios, formatadores, linters e instruções legadas.
+- Propostas de merge limitado para a seção gerenciada de CLAUDE.md, permissões e regras locais de ignore.
 - Fixtures, testes unitários e workflow de CI.
 - Especificação original, roadmap e modelo de ameaças.
 - Apply e guardrails de runtime ainda não implementados.

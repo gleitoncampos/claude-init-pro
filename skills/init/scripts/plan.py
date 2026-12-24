@@ -6,6 +6,8 @@ from pathlib import Path
 
 from contract import SCHEMA_VERSION, with_plan_hash
 from detect import detect
+from merge import LOCAL_IGNORE_RULES, plan_ignore_edit
+from project_inventory import plan_ignore_status
 from render import render_instructions, render_settings
 
 
@@ -13,18 +15,42 @@ def plan(root: Path) -> dict:
     inventory = detect(root)
     existing = set(inventory["existing_configuration"])
     actions = []
+    candidates = ("CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md", ".gitignore")
+    # The optional Git check is needed only when the target has relevant metadata.
+    ignore_metadata = (".git", ".gitignore", ".claude/.gitignore", ".claude/rules/.gitignore")
+    ignore_status = plan_ignore_status(root, (*candidates, *LOCAL_IGNORE_RULES)) if any(
+        (root / path).exists() or (root / path).is_symlink() for path in ignore_metadata
+    ) else (set(), set())
+    ignored, tracked = (set(candidates), set()) if ignore_status is None else ignore_status
     blocked = bool(inventory["conflicts"] or existing.intersection(
-        {"CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".gitignore"}
+        {".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
     ))
-    if blocked:
+    if blocked or "CLAUDE.md" in ignored:
         actions.append({"action": "review", "path": "CLAUDE.md", "reason": "Existing instructions, ignore configuration or conflicts require manual review; no overwrite proposed."})
+    elif "CLAUDE.md" in existing and not inventory["facts"]:
+        actions.append({"action": "review", "path": "CLAUDE.md", "reason": "Existing instructions require manual review."})
     elif not inventory["facts"] and not inventory["commands"]:
         actions.append({"action": "skip", "path": "CLAUDE.md", "reason": "No evidence supports useful generation."})
     else:
-        actions.extend(render_instructions(inventory))
+        actions.extend(render_instructions(root, inventory, ignored))
         if not actions:
             actions.append({"action": "skip", "path": "CLAUDE.md", "reason": "No stack or script evidence."})
-    actions.append(render_settings(inventory, blocked=blocked))
+    settings_path = ".claude/settings.json"
+    if settings_path in ignored:
+        actions.append({"action": "review", "path": settings_path, "reason": "The destination is ignored or ignore rules are unavailable."})
+    else:
+        actions.append(render_settings(root, inventory, blocked=blocked))
+    if ".gitignore" in existing and any(fact["kind"] == "stack" for fact in inventory["facts"]):
+        local_paths = {rule for rule in LOCAL_IGNORE_RULES if not rule.endswith("/")}
+        local_directories = tuple(rule for rule in LOCAL_IGNORE_RULES if rule.endswith("/"))
+        if any(path in local_paths or path.startswith(local_directories) for path in tracked):
+            actions.append({"action": "review", "path": ".gitignore",
+                            "reason": "Local artifacts are already tracked; ignore rules do not untrack them."})
+        elif blocked or ".gitignore" in ignored:
+            actions.append({"action": "review", "path": ".gitignore",
+                            "reason": "Ignore rules require manual review."})
+        else:
+            actions.append(plan_ignore_edit(root, ignored))
     for p in (".claude/hooks/", ".mcp.json"):
         actions.append({"action": "deferred", "path": p, "reason": "Not implemented in the read-only preview."})
     return with_plan_hash({

@@ -53,7 +53,7 @@ class ContractTests(unittest.TestCase):
 
     def test_modified_plan_hash_is_rejected(self):
         altered = copy.deepcopy(self.plan)
-        altered["actions"][0]["diff"] += "\n"
+        altered["inventory"]["limitations"].append("Changed after planning.")
         with self.assertRaisesRegex(ValueError, "does not match"):
             validate_plan(altered)
 

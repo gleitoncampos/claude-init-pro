@@ -1,5 +1,6 @@
 """Runtime contract for version 1 of the read-only inventory and plan."""
 
+import difflib
 import hashlib
 import json
 import re
@@ -88,6 +89,70 @@ def validate_inventory(inventory: dict) -> None:
             _text(message, f"{field}[{i}]")
 
 
+def create_action(path: str, content: str) -> dict:
+    return {
+        "action": "propose_create",
+        "path": path,
+        "diff": "".join(difflib.unified_diff(
+            [], content.splitlines(keepends=True), fromfile="/dev/null", tofile=path
+        )),
+        "preconditions": {"exists": False},
+        "result_sha256": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+    }
+
+
+def _validate_create(action, location):
+    preconditions = action["preconditions"]
+    _fields(preconditions, {"exists"}, f"{location}.preconditions")
+    if preconditions["exists"] is not False:
+        raise ValueError(f"{location}.preconditions.exists: must be false")
+    additions = action["diff"].splitlines(keepends=True)[3:]
+    if not additions or any(not line.startswith("+") for line in additions):
+        raise ValueError(f"{location}.diff: expected a creation diff")
+    content = "".join(line[1:] for line in additions)
+    expected = create_action(action["path"], content)
+    if action["diff"] != expected["diff"]:
+        raise ValueError(f"{location}.diff: inconsistent creation diff")
+    if action["result_sha256"] != expected["result_sha256"]:
+        raise ValueError(f"{location}.result_sha256: does not match proposed contents")
+
+
+MODIFY_STRATEGIES = {
+    "CLAUDE.md": "managed_discovery",
+    ".claude/settings.json": "add_policy_rules",
+    ".gitignore": "append_local_ignores",
+}
+
+
+def modify_action(path, strategy, original, result, preview):
+    return {
+        "action": "propose_modify",
+        "path": path,
+        "strategy": strategy,
+        "preview": preview,
+        "preconditions": {"exists": True, "original_sha256": hashlib.sha256(original).hexdigest()},
+        "result_sha256": hashlib.sha256(result).hexdigest(),
+    }
+
+
+def _validate_modify(action, label):
+    _fields(action, {"action", "path", "strategy", "preview", "preconditions", "result_sha256"}, label)
+    _relative_path(action["path"], f"{label}.path")
+    if action["path"] not in MODIFY_STRATEGIES or action["strategy"] != MODIFY_STRATEGIES[action["path"]]:
+        raise ValueError(f"{label}.strategy: invalid for this path")
+    _text(action["preview"], f"{label}.preview")
+    conditions = action["preconditions"]
+    _fields(conditions, {"exists", "original_sha256"}, f"{label}.preconditions")
+    if conditions["exists"] is not True:
+        raise ValueError(f"{label}.preconditions.exists: must be true")
+    for key, digest in (("original_sha256", conditions["original_sha256"]),
+                        ("result_sha256", action["result_sha256"])):
+        if type(digest) is not str or not SHA256.fullmatch(digest):
+            raise ValueError(f"{label}.{key}: expected a lowercase SHA-256 digest")
+    if conditions["original_sha256"] == action["result_sha256"]:
+        raise ValueError(f"{label}.result_sha256: modification must change the contents")
+
+
 def _validate_plan_payload(payload: dict) -> None:
     _fields(payload, {"schema_version", "mode", "apply_available", "inventory", "actions"}, "plan")
     _version(payload)
@@ -97,15 +162,26 @@ def _validate_plan_payload(payload: dict) -> None:
     for i, action in enumerate(_array(payload["actions"], "actions")):
         label = f"actions[{i}]"
         kind = action.get("action") if type(action) is dict else None
+        if kind == "propose_modify":
+            _validate_modify(action, label)
+            continue
         if kind == "propose_create":
             field = "diff"
         elif kind in ("review", "skip", "deferred"):
             field = "reason"
         else:
             raise ValueError(f"{label}.action: unknown action")
-        _fields(action, {"action", "path", field}, label)
+        keys = {"action", "path", field}
+        has_preconditions = kind == "propose_create" and bool(
+            action.keys() & {"preconditions", "result_sha256"}
+        )
+        if has_preconditions:
+            keys.update({"preconditions", "result_sha256"})
+        _fields(action, keys, label)
         _relative_path(action["path"], f"{label}.path", directory_marker=kind == "deferred")
         _text(action[field], f"{label}.{field}")
+        if has_preconditions:
+            _validate_create(action, label)
 
 
 def with_plan_hash(payload: dict) -> dict:

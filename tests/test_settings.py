@@ -56,7 +56,7 @@ class SettingsTests(unittest.TestCase):
     def test_blocked_plan_reports_block_reason(self):
         (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
         (self.root / "package-lock.json").touch()
-        (self.root / ".gitignore").write_text("node_modules\n")
+        (self.root / "AGENTS.md").write_text("# Agents\n")
         [action] = self.settings_actions()
         self.assertEqual(action["action"], "deferred")
         self.assertNotIn("No unambiguous Node.js evidence", action["reason"])
@@ -70,3 +70,21 @@ class SettingsTests(unittest.TestCase):
         (self.root / "package.json").write_text("{}")
         (self.root / ".claude").touch()
         self.assertFalse(any(action["action"] == "propose_create" for action in plan(self.root)["actions"]))
+
+    def blocked_fixture(self):
+        (self.root / "AGENTS.md").write_text("# Agents\n")
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+
+    def test_blocked_settings_reason_with_agents_and_npm(self):
+        self.blocked_fixture()
+        [action] = self.settings_actions()
+        self.assertEqual(action["action"], "deferred")
+        self.assertIn("manual review", action["reason"])
+
+    def test_blocked_with_existing_settings_is_review(self):
+        self.blocked_fixture()
+        directory = self.root / ".claude"
+        directory.mkdir()
+        (directory / "settings.json").write_text("{}")
+        [action] = self.settings_actions()
+        self.assertEqual(action["action"], "review")

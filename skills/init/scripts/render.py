@@ -1,9 +1,10 @@
 """Render reviewable instructions from the inventory, without target writes."""
 
-import difflib
 from pathlib import Path
 from string import Template
 
+from contract import create_action
+from merge import plan_merge, read_editable
 from settings_policy import node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
@@ -14,14 +15,7 @@ def _template(name, **values):
     return Template((TEMPLATES / name).read_text(encoding="utf-8")).substitute(values)
 
 
-def _create(path, content):
-    diff = "".join(difflib.unified_diff(
-        [], content.splitlines(keepends=True), fromfile="/dev/null", tofile=path
-    ))
-    return {"action": "propose_create", "path": path, "diff": diff}
-
-
-def render_instructions(inventory):
+def render_instructions(root, inventory, ignored=()):
     facts = inventory["facts"]
     stack = [f'- {fact["value"]} (source: `{fact["evidence"]}`)'
              for fact in facts if fact["kind"] == "stack"]
@@ -41,38 +35,59 @@ def render_instructions(inventory):
         return [{"action": "review", "path": "CLAUDE.md",
                  "reason": "The generated instructions exceed the 200-line limit."}]
 
-    actions = [_create("CLAUDE.md", content)]
-    if ".claude/rules" in inventory["existing_configuration"]:
-        actions.append({"action": "review", "path": ".claude/rules",
-                        "reason": "Existing rules require manual review."})
-        return actions
-
+    if "CLAUDE.md" in inventory["existing_configuration"]:
+        actions = [plan_merge(root, "CLAUDE.md", "managed_discovery", content)]
+        if actions[0]["action"] == "review":
+            return actions
+    else:
+        actions = [create_action("CLAUDE.md", content)]
     sources = {fact["evidence"] for fact in facts if fact["kind"] == "project_signal"
                and fact["value"] == fact["evidence"]}
     scopes = [name for name in TEST_DIRECTORIES if name in sources]
     test_command = next((item for item in inventory["commands"]
                          if item["evidence"] == "package.json:scripts.test"), None)
+    path = ".claude/rules/tests.md"
     if scopes and test_command:
-        actions.append(_create(".claude/rules/tests.md", _template(
+        rule = _template(
             "tests-rule.md.tmpl",
             paths="\n".join(f'  - "{name}/**"' for name in scopes),
             sources=", ".join(f"`{name}`" for name in scopes),
             command=test_command["command"],
             evidence=test_command["evidence"],
-        )))
+        )
+        if path in ignored:
+            actions.append({"action": "review", "path": path,
+                            "reason": "The destination is ignored; review it locally."})
+        elif ".claude/rules" in inventory["existing_configuration"]:
+            try:
+                same = read_editable(root, path) == rule.encode("utf-8")
+            except (OSError, ValueError):
+                same = False
+            actions.append({"action": "skip" if same else "review", "path": path,
+                            "reason": "The existing rule already matches the proposal." if same
+                            else "Existing rules require manual review."})
+        else:
+            actions.append(create_action(path, rule))
     return actions
 
 
-def render_settings(inventory, *, blocked=False):
+def render_settings(root, inventory, *, blocked=False):
     path = ".claude/settings.json"
     existing = inventory["existing_configuration"]
-    if path in existing or ".claude/settings.local.json" in existing:
+    if ".claude/settings.local.json" in existing:
         return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
     if blocked:
+        if path in existing:
+            return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
         return {"action": "deferred", "path": path,
-                "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal."}
+                "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal; "
+                          "manual review required."}
     content = node_settings(inventory["facts"])
     if content is not None:
-        return _create(path, content)
+        if path in existing:
+            return plan_merge(root, path, "add_policy_rules", content)
+        return create_action(path, content)
+    if path in existing:
+        return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
     return {"action": "deferred", "path": path,
             "reason": "No unambiguous Node.js evidence supports a settings proposal."}

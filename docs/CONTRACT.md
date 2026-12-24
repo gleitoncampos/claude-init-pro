@@ -23,13 +23,23 @@ A fonte é um caminho relativo, opcionalmente seguido de `:` e uma chave declara
 
 ## Plano
 
-O plano inclui `schema_version`, `mode` igual a `dry-run`, `apply_available` igual a `false`, `inventory`, `actions` e `plan_sha256`. Cada ação tem `action` e `path`. A ação `propose_create` exige `diff`. As ações `review`, `skip` e `deferred` exigem `reason`.
+O plano inclui `schema_version`, `mode` igual a `dry-run`, `apply_available` igual a `false`, `inventory`, `actions` e `plan_sha256`. Cada ação tem `action` e `path`. A ação `propose_create` exige `diff`. Novas propostas de criação registram `preconditions.exists: false` e `result_sha256`, o SHA-256 dos bytes UTF-8 propostos. A validação confere a consistência do hash com o diff. Planos anteriores da preview v1 continuam legíveis. Essas precondições registram expectativas do plano e não autorizam escrita. As ações `review`, `skip` e `deferred` exigem `reason`.
 
 ```json
 {"action":"review","path":"CLAUDE.md","reason":"Existing instructions, ignore configuration or conflicts require manual review; no overwrite proposed."}
 ```
 
 O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena chaves, preserva a ordem das listas, elimina espaços de formatação e mantém Unicode sem escapes desnecessários. A saída da CLI é formatada para leitura. Cópias do projeto com as mesmas evidências e ações produzem o mesmo hash mesmo em diretórios absolutos diferentes.
+
+## Propostas para arquivos existentes
+
+`propose_modify` inclui `path`, `strategy`, `preview`, `preconditions.exists: true`, `preconditions.original_sha256` e `result_sha256`. A prévia mostra apenas o texto novo produzido pelo plugin. Um diff unificado de arquivos existentes poderia revelar valores antigos ou linhas de contexto privadas. A prévia de modificação serve para revisão e não é um patch. O apply futuro deve recomputar o resultado a partir do arquivo atual e verificar os dois hashes.
+
+- `managed_discovery` substitui uma única seção delimitada pelos marcadores de descoberta. Preserva os bytes fora da seção e exige revisão quando os marcadores são ausentes ou ambíguos.
+- `add_policy_rules` acrescenta regras fixas às listas de permissões `ask` e `deny`. Preserva chaves, valores e regras existentes. Quando há mudanças, o resultado é serializado como JSON indentado.
+- `append_local_ignores` acrescenta regras de arquivos locais ou backup que faltam em um `.gitignore` existente. O planner verifica a eficácia das novas regras antes de propor o merge. Uma exceção aninhada ou artefato local já rastreado exige revisão. O planner não recria o arquivo se não houver um.
+
+O planner consulta regras de ignore de cada destino em uma área temporária. Ignorados ou resultados indisponíveis exigem revisão. Formatos Git fora do suporte do relatório ficam fora do merge automático. A inspeção e a proposta são somente leitura no alvo e não estabelecem que a árvore Git está limpa.
 
 ## Aprovação futura
 
