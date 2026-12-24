@@ -4,7 +4,7 @@ from pathlib import Path
 from string import Template
 
 from contract import create_action
-from merge import plan_merge, read_editable
+from merge import is_empty_directory, plan_merge, read_editable
 from settings_policy import node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
@@ -60,12 +60,19 @@ def render_instructions(root, inventory, ignored=()):
                             "reason": "The destination is ignored; review it locally."})
         elif ".claude/rules" in inventory["existing_configuration"]:
             try:
-                same = read_editable(root, path) == rule.encode("utf-8")
+                empty = is_empty_directory(root, ".claude/rules")
             except (OSError, ValueError):
-                same = False
-            actions.append({"action": "skip" if same else "review", "path": path,
-                            "reason": "The existing rule already matches the proposal." if same
-                            else "Existing rules require manual review."})
+                empty = False
+            if empty:
+                actions.append(create_action(path, rule))
+            else:
+                try:
+                    same = read_editable(root, path) == rule.encode("utf-8")
+                except (OSError, ValueError):
+                    same = False
+                actions.append({"action": "skip" if same else "review", "path": path,
+                                "reason": "The existing rule already matches the proposal." if same
+                                else "Existing rules require manual review."})
         else:
             actions.append(create_action(path, rule))
     return actions
