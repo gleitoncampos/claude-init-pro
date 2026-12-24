@@ -9,8 +9,16 @@ DENY = (
     "Edit(./.env)",
     "Edit(./.env.*)",
     "Bash(rm -rf *)",
+    "Bash(rm -fr *)",
+    "Bash(rm -r -f *)",
+    "Bash(rm -f -r *)",
     "Bash(git push --force *)",
     "Bash(git push -f *)",
+    "Bash(git push --force-with-lease*)",
+    "Bash(git push * --force*)",
+    "Bash(git push * -f)",
+    "Bash(git push * -f *)",
+    "Bash(git push * +*)",
     "Bash(git reset --hard *)",
 )
 MANAGER_ASK = {

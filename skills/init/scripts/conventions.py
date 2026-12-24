@@ -12,14 +12,17 @@ DIRECTORIES = ("app", "docs", "lib", "packages", "src", "test", "tests")
 FORMATTERS = {
     "prettier": (
         ".prettierrc", ".prettierrc.json", ".prettierrc.yml", ".prettierrc.yaml",
+        ".prettierrc.json5", ".prettierrc.toml",
         ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs",
+        ".prettierrc.ts", ".prettierrc.cts", ".prettierrc.mts",
         "prettier.config.js", "prettier.config.cjs", "prettier.config.mjs",
+        "prettier.config.ts", "prettier.config.cts", "prettier.config.mts",
     ),
     "@biomejs/biome": ("biome.json", "biome.jsonc"),
 }
 LINTERS = {
     "eslint": ("eslint.config.js", "eslint.config.mjs", "eslint.config.cjs",
-               "eslint.config.ts", ".eslintrc", ".eslintrc.js", ".eslintrc.json",
+               "eslint.config.ts", "eslint.config.cts", "eslint.config.mts", ".eslintrc", ".eslintrc.js", ".eslintrc.json",
                ".eslintrc.cjs", ".eslintrc.yml", ".eslintrc.yaml"),
 }
 
