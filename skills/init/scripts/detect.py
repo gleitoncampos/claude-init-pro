@@ -7,6 +7,8 @@ import stat
 import tomllib
 from pathlib import Path
 
+from contract import SCHEMA_VERSION, validate_inventory
+
 MAX_BYTES = 512 * 1024
 LOCKS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "package-lock.json": "npm", "bun.lock": "bun", "bun.lockb": "bun", "uv.lock": "uv", "poetry.lock": "poetry", "Pipfile.lock": "pipenv"}
 KNOWN_SCRIPTS = ("build", "dev", "test", "lint", "format", "typecheck")
@@ -92,7 +94,10 @@ def detect(root: Path) -> dict:
     if ".mcp.json" in configs:
         conflicts.append("Existing MCP configuration requires manual secret-safe review; contents not read.")
     sensitive = [p for p in (".env", ".env.local", ".env.production", ".env.development", ".aws", "terraform.tfstate") if present(root, p)]
-    return {"schema_version": 1, "facts": facts, "commands": commands, "existing_configuration": configs, "sensitive_path_presence": sensitive, "conflicts": conflicts, "limitations": ["Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.", "No raw script bodies, secret files or existing Claude/MCP settings are read.", "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."]}
+    inventory = {"schema_version": SCHEMA_VERSION, "facts": facts, "commands": commands, "existing_configuration": configs, "sensitive_path_presence": sensitive, "conflicts": conflicts, "limitations": ["Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.", "No raw script bodies, secret files or existing Claude/MCP settings are read.", "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."]}
+
+    validate_inventory(inventory)
+    return inventory
 
 
 def main():

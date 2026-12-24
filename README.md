@@ -34,5 +34,6 @@ Na sessão, `/init-pro:init`. O manifesto de marketplace é preliminar e também
 
 - [Especificação original](docs/SPECIFICATION.md)
 - [Roadmap e critérios de aceite](docs/ROADMAP.md)
+- [Contrato de inventário e plano](docs/CONTRACT.md)
 - [Modelo de ameaças](docs/SECURITY.md)
 - [Decisões iniciais](docs/DECISIONS.md)
