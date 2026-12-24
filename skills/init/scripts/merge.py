@@ -134,7 +134,7 @@ def merge_settings(original, generated):
     return (result.encode("utf-8") if additions else original), json.dumps(additions, indent=2)
 
 
-def plan_merge(root, path, strategy, generated):
+def plan_merge(root, path, strategy, generated, results=None):
     try:
         original = read_editable(root, path)
         transform = {"managed_discovery": merge_discovery, "add_policy_rules": merge_settings}[strategy]
@@ -144,13 +144,15 @@ def plan_merge(root, path, strategy, generated):
                 "reason": "The existing file could not be safely merged. Review it locally."}
     if result == original:
         return {"action": "skip", "path": path, "reason": "The existing file already matches the proposal."}
+    if results is not None:
+        results[path] = result
     return modify_action(path, strategy, original, result, preview)
 
 
 LOCAL_IGNORE_RULES = ("CLAUDE.local.md", ".claude/settings.local.json", ".claude/.init-backup/")
 
 
-def plan_ignore_edit(root, ignored):
+def plan_ignore_edit(root, ignored, results=None):
     path = ".gitignore"
     additions = ["/" + rule for rule in LOCAL_IGNORE_RULES if rule.rstrip("/") not in ignored]
     if not additions:
@@ -170,4 +172,6 @@ def plan_ignore_edit(root, ignored):
     if checked is None or any(rule.rstrip("/") not in checked[0] for rule in LOCAL_IGNORE_RULES):
         return {"action": "review", "path": path,
                 "reason": "The proposed root rules cannot be verified; check nested exceptions."}
+    if results is not None:
+        results[path] = result
     return modify_action(path, "append_local_ignores", original, result, preview)

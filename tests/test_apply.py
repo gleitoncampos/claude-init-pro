@@ -1,9 +1,11 @@
 import copy
+import hashlib
 import json
 import os
 import subprocess
 from pathlib import Path
 import shutil
+import stat
 import sys
 import tempfile
 import unittest
@@ -11,7 +13,7 @@ from unittest.mock import patch
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "skills/init/scripts"))
-from apply import apply_creations, recover_creations
+from apply import apply_changes, apply_creations, recover_creations
 from apply_preflight import prepare_approval
 from plan import plan
 
@@ -116,21 +118,269 @@ class ApplyTests(unittest.TestCase):
         with patch("apply._write_new", side_effect=interrupted):
             with self.assertRaises(KeyboardInterrupt):
                 apply_creations(self.root, self.state, *self.approved_plan())
-        self.assertEqual(recover_creations(self.root, self.state), {"removed": [], "conflicts": []})
+        self.assertEqual(recover_creations(self.root, self.state),
+                         {"removed": [], "restored": [], "conflicts": []})
         self.assertFalse((self.root / "CLAUDE.md").exists())
         self.assertFalse((self.state / "pending").exists())
 
 
-    def test_apply_rejects_existing_file_modifications(self):
-        file = self.root / "CLAUDE.md"
-        content = "<!-- init-pro:begin discovery -->\nManual\n<!-- init-pro:end -->\n"
-        file.write_text(content)
+    def manual_claude(self):
+        original = b"# Projeto\n<!-- init-pro:begin discovery -->\nAntigo\n<!-- init-pro:end -->\ntexto manual\n"
+        (self.root / "CLAUDE.md").write_bytes(original)
+        os.chmod(self.root / "CLAUDE.md", 0o644)
+        return original
+
+    def test_apply_modify_claude_md_with_backup(self):
+        apply_changes(self.root, self.state, *self.approved_plan())
+        claude = self.root / "CLAUDE.md"
+        claude.write_bytes(claude.read_bytes() + b"\ntexto manual\n")
+        os.chmod(claude, 0o644)
+        original = claude.read_bytes()
+        package = json.loads((self.root / "package.json").read_text())
+        package["scripts"]["lint"] = "fixture"
+        (self.root / "package.json").write_text(json.dumps(package))
         saved, approval = self.approved_plan()
-        self.assertEqual(saved["actions"][0]["action"], "propose_modify")
-        with self.assertRaisesRegex(ValueError, "only supports creating"):
-            apply_creations(self.root, self.state, saved, approval)
-        self.assertEqual(file.read_text(), content)
+        result = apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual(result["created"], [])
+        self.assertEqual(result["modified"], ["CLAUDE.md"])
+        backup = self.state / "backups" / result["backup"] / "CLAUDE.md"
+        self.assertEqual(backup.read_bytes(), original)
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), 0o600)
+        self.assertIn("npm run lint", claude.read_text())
+        self.assertIn("texto manual", claude.read_text())
         self.assertFalse((self.state / "pending").exists())
+        self.assertFalse(any(a["action"] in {"propose_create", "propose_modify"}
+                             for a in plan(self.root)["actions"]))
+
+    def test_modify_preserves_crlf_and_backup_bytes(self):
+        original = b"node_modules/\r\ndist"
+        (self.root / ".gitignore").write_bytes(original)
+        saved, approval = self.approved_plan()
+        [action] = [a for a in saved["actions"] if a["path"] == ".gitignore"]
+        self.assertEqual(action["action"], "propose_modify")
+        result = apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual(result["modified"], [".gitignore"])
+        written = (self.root / ".gitignore").read_bytes()
+        self.assertEqual(hashlib.sha256(written).hexdigest(), action["result_sha256"])
+        self.assertTrue(written.startswith(b"node_modules/\r\ndist\r\n/"))
+        backup = self.state / "backups" / result["backup"] / ".gitignore"
+        self.assertEqual(backup.read_bytes(), original)
+
+    def test_edit_before_takeout_is_preserved(self):
+        import apply
+        self.manual_claude()
+        saved, approval = self.approved_plan()
+        take_out = apply._take_out
+
+        def edit_first(transaction, root_fd, entry):
+            (self.root / "CLAUDE.md").write_bytes(b"editado")
+            take_out(transaction, root_fd, entry)
+
+        with patch("apply._take_out", side_effect=edit_first):
+            with self.assertRaisesRegex(ValueError, "Target changed before publication: CLAUDE.md"):
+                apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"editado")
+        self.assertFalse((self.root / ".claude").exists())
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_file_recreated_after_takeout_is_preserved(self):
+        import apply
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        take_out = apply._take_out
+
+        def recreate_after(transaction, root_fd, entry):
+            take_out(transaction, root_fd, entry)
+            (self.root / "CLAUDE.md").write_bytes(b"novo")
+
+        with patch("apply._take_out", side_effect=recreate_after):
+            with self.assertRaisesRegex(ValueError, r"CLAUDE\.md \(original kept in backups/[0-9a-f]{32}/CLAUDE\.md\)"):
+                apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"novo")
+        retained = next((self.state / "backups").glob("*/CLAUDE.md"))
+        self.assertEqual(retained.read_bytes(), original)
+        self.assertFalse((self.root / ".claude").exists())
+        location = f"backups/{retained.parent.name}/CLAUDE.md"
+        # Recovery keeps reporting the retained original instead of claiming a clean state.
+        for _ in range(2):
+            [conflict] = recover_creations(self.root, self.state)["conflicts"]
+            self.assertIn(location, conflict)
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"novo")
+        self.assertTrue((self.state / "pending").exists())
+        # Once the user takes the original out of the backups, recovery can finish.
+        retained.rename(self.base / "CLAUDE.md.original")
+        self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
+        self.assertFalse((self.state / "pending").exists())
+
+    def assert_recover_reports(self, location, times=2):
+        for _ in range(times):
+            [conflict] = recover_creations(self.root, self.state)["conflicts"]
+            self.assertIn(location, conflict)
+        self.assertTrue((self.state / "pending").exists())
+
+    def test_atomic_save_before_takeout_keeps_reporting_retained_file(self):
+        import apply
+        self.manual_claude()
+        saved, approval = self.approved_plan()
+        take_out = apply._take_out
+        claude = self.root / "CLAUDE.md"
+
+        def atomic_saves(transaction, root_fd, entry):
+            (self.root / "save.tmp").write_bytes(b"save1")
+            os.replace(self.root / "save.tmp", claude)
+            take_out(transaction, root_fd, entry)
+            claude.write_bytes(b"save2")
+
+        with patch("apply._take_out", side_effect=atomic_saves):
+            with self.assertRaisesRegex(ValueError, r"original kept in backups/[0-9a-f]{32}/CLAUDE\.md"):
+                apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual(claude.read_bytes(), b"save2")
+        [retained] = (self.state / "backups").glob("*/CLAUDE.md")
+        self.assertEqual(retained.read_bytes(), b"save1")
+        self.assert_recover_reports(f"backups/{retained.parent.name}/CLAUDE.md")
+        retained.rename(self.base / "CLAUDE.md.save1")
+        self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_kill_after_atomic_save_takeout_keeps_reporting_retained_file(self):
+        self.manual_claude()
+        saved, approval = self.approved_plan()
+        script = """
+import json
+import os
+import sys
+import apply
+
+take_out = apply._take_out
+def atomic_save_then_die(transaction, root_fd, entry):
+    with open(sys.argv[1] + "/save.tmp", "wb") as stream:
+        stream.write(b"save1")
+    os.replace(sys.argv[1] + "/save.tmp", sys.argv[1] + "/CLAUDE.md")
+    take_out(transaction, root_fd, entry)
+    os._exit(9)
+apply._take_out = atomic_save_then_die
+apply.apply_changes(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4])
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", script, str(self.root), str(self.state), json.dumps(saved), approval],
+            env={**os.environ, "PYTHONPATH": str(BASE / "skills/init/scripts")},
+            check=False, timeout=10,
+        )
+        self.assertEqual(run.returncode, 9)
+        self.assertFalse((self.root / "CLAUDE.md").exists())
+        (self.root / "CLAUDE.md").write_bytes(b"save2")
+        self.assert_recover_reports("backups/", times=1)
+        [retained] = (self.state / "backups").glob("*/CLAUDE.md")
+        self.assertEqual(retained.read_bytes(), b"save1")
+        self.assert_recover_reports(f"backups/{retained.parent.name}/CLAUDE.md")
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"save2")
+
+    def test_cli_reports_retained_backup_location(self):
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        plan_file = self.base / "plan.json"
+        plan_file.write_text(json.dumps(saved))
+        script = """
+import sys
+import apply
+
+take_out = apply._take_out
+def recreate_after(transaction, root_fd, entry):
+    take_out(transaction, root_fd, entry)
+    with open(sys.argv[2] + "/CLAUDE.md", "wb") as stream:
+        stream.write(b"novo")
+apply._take_out = recreate_after
+sys.argv = sys.argv[1:]
+raise SystemExit(apply.main())
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", script, "apply.py", "--root", str(self.root),
+             "--state-dir", str(self.state), "--plan-file", str(plan_file), "--approval", approval],
+            env={**os.environ, "PYTHONPATH": str(BASE / "skills/init/scripts")},
+            check=False, timeout=10, capture_output=True, text=True,
+        )
+        self.assertEqual(run.returncode, 2)
+        retained = next((self.state / "backups").glob("*/CLAUDE.md"))
+        self.assertEqual(retained.read_bytes(), original)
+        self.assertIn(f"backups/{retained.parent.name}/CLAUDE.md", run.stderr)
+
+    def test_rollback_restores_modified_file_after_later_failure(self):
+        import apply
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        publish = apply._publish
+
+        def fail_on_create(transaction, root_fd, entry):
+            if entry["kind"] == "create":
+                raise OSError("simulated failure")
+            publish(transaction, root_fd, entry)
+            self.assertNotEqual((self.root / "CLAUDE.md").read_bytes(), original)
+
+        with patch("apply._publish", side_effect=fail_on_create):
+            with self.assertRaisesRegex(OSError, "simulated"):
+                apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), original)
+        self.assertEqual(stat.S_IMODE((self.root / "CLAUDE.md").stat().st_mode), 0o644)
+        self.assertFalse((self.root / ".claude").exists())
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_recover_after_kill_between_modify_and_create(self):
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        script = """
+import json
+import os
+import sys
+import apply
+
+publish = apply._publish
+def stop_after_publish(transaction, root_fd, entry):
+    publish(transaction, root_fd, entry)
+    os._exit(9)
+apply._publish = stop_after_publish
+apply.apply_changes(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4])
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", script, str(self.root), str(self.state), json.dumps(saved), approval],
+            env={**os.environ, "PYTHONPATH": str(BASE / "skills/init/scripts")},
+            check=False, timeout=10,
+        )
+        self.assertEqual(run.returncode, 9)
+        self.assertNotEqual((self.root / "CLAUDE.md").read_bytes(), original)
+        result = recover_creations(self.root, self.state)
+        self.assertEqual(result["conflicts"], [])
+        self.assertEqual(result["restored"], ["CLAUDE.md"])
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), original)
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_kill_after_retire_keeps_results_and_original(self):
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        [action] = [a for a in saved["actions"] if a["path"] == "CLAUDE.md"]
+        script = """
+import json
+import os
+import sys
+import apply
+
+def stop_before_backup_move(*args):
+    os._exit(9)
+apply._keep_backups = stop_before_backup_move
+apply.apply_changes(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4])
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", script, str(self.root), str(self.state), json.dumps(saved), approval],
+            env={**os.environ, "PYTHONPATH": str(BASE / "skills/init/scripts")},
+            check=False, timeout=10,
+        )
+        self.assertEqual(run.returncode, 9)
+        applied = {path: (self.root / path).read_bytes()
+                   for path in ("CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md")}
+        self.assertEqual(hashlib.sha256(applied["CLAUDE.md"]).hexdigest(), action["result_sha256"])
+        self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
+        self.assertEqual({path: (self.root / path).read_bytes() for path in applied}, applied)
+        self.assertTrue(any(file.read_bytes() == original
+                            for file in self.state.rglob("*") if file.is_file()))
 
     def test_state_directory_must_be_outside_target(self):
         saved, approval = self.approved_plan()
