@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -60,3 +61,26 @@ class SkillTests(unittest.TestCase):
         approval = "Only after the user explicitly says yes to that exact `approval_id`"
         self.assertIn(approval, text)
         self.assertLess(text.index(approval), text.index("apply.py --root"))
+
+    def test_dry_run_forbids_recover(self):
+        text = (BASE / "skills/init/SKILL.md").read_text(encoding="utf-8")
+        sections = {part.split("\n", 1)[0]: part for part in re.split(r"^## ", text, flags=re.M)[1:]}
+        titles = list(sections)
+        rule = sections["Dry run"]
+        self.assertEqual(titles[0], "Dry run")  # read before any step can run
+        self.assertIn("Never run `apply.py` in any mode, including `--recover`", rule)
+
+        # The steps a dry run may execute hold no apply.py command.
+        allowed = re.search(r"run only steps (\d) and (\d) and stop", rule).groups()
+        steps = {title[0]: body for title, body in sections.items() if title[0].isdigit()}
+        for number in allowed:
+            for block in re.findall(r"```bash\n(.*?)```", steps[number], re.S):
+                self.assertNotIn("apply.py", block)
+
+        # An allowed step that finds a pending transaction must not hand a dry run to recovery.
+        pending = next(line for line in steps["1"].split("\n") if line.startswith("If `STATE_DIR/pending`"))
+        dry, normal = pending.split("Without `--dry-run`")
+        self.assertRegex(dry, r"With `--dry-run`, .*without running it, and stop\.")
+        self.assertNotIn("do step 7", dry)
+        self.assertIn("do step 7 first", normal)
+        self.assertIn("Never run this step with `--dry-run`", steps["7"].split("```bash")[0])
