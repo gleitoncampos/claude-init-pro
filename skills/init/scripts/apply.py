@@ -232,7 +232,10 @@ def _backup_name(entry):
 
 
 def _retained_location(state_fd, entry):
-    """Find an original that an earlier rollback kept, by its preserved inode."""
+    """Find a file that an earlier rollback kept, by the inode recorded in the journal."""
+    identity = entry.get("retained_identity")
+    if identity is None:
+        return None
     try:
         backups = os.open("backups", DIRECTORY_FLAGS, dir_fd=state_fd)
     except FileNotFoundError:
@@ -245,11 +248,30 @@ def _retained_location(state_fd, entry):
                 info = os.stat(f"{folder}/{_backup_name(entry)}", dir_fd=backups, follow_symlinks=False)
             except FileNotFoundError:
                 continue
-            if [info.st_dev, info.st_ino] == entry["original_identity"]:
+            if [info.st_dev, info.st_ino] == identity:
                 return f"backups/{folder}/{_backup_name(entry)}"
     finally:
         os.close(backups)
     return None
+
+
+def _record_retained(transaction, retained):
+    """Durably record the inode of each backup-N before it moves to backups/."""
+    data, _ = _read_regular(transaction, JOURNAL)
+    journal = parse_package(data.decode("utf-8"))
+    for entry in retained:
+        info = os.stat(entry["backup"], dir_fd=transaction, follow_symlinks=False)
+        entry["retained_identity"] = [info.st_dev, info.st_ino]
+        for item in journal["entries"]:
+            if item["path"] == entry["path"]:
+                item["retained_identity"] = entry["retained_identity"]
+    try:
+        os.unlink(JOURNAL_TEMP, dir_fd=transaction)
+    except FileNotFoundError:
+        pass
+    _write_new(transaction, JOURNAL_TEMP, json.dumps(journal).encode("utf-8"))
+    os.rename(JOURNAL_TEMP, JOURNAL, src_dir_fd=transaction, dst_dir_fd=transaction)
+    os.fsync(transaction)
 
 
 def _kept_message(entry, location):
@@ -288,6 +310,7 @@ def _rollback(state_fd, transaction, root_fd, entries):
         except (OSError, ValueError):
             result["conflicts"].append(path)
     if retained:
+        _record_retained(transaction, retained)
         backups = _keep_backups(state_fd, transaction, retained)
         result["conflicts"].extend(
             _kept_message(entry, f"backups/{backups}/{_backup_name(entry)}") for entry in retained
@@ -323,6 +346,10 @@ def _journal_entries(journal, identity):
                     or not isinstance(original, str) or not SHA256.fullmatch(original)
                     or not isinstance(identity, list) or len(identity) != 2
                     or any(type(value) is not int for value in identity)):
+                raise ValueError("Invalid pending entry")
+            kept = entry.get("retained_identity")
+            if kept is not None and (not isinstance(kept, list) or len(kept) != 2
+                                     or any(type(value) is not int for value in kept)):
                 raise ValueError("Invalid pending entry")
         seen.add(path)
     return entries

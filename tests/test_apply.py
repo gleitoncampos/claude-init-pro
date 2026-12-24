@@ -212,6 +212,69 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
         self.assertFalse((self.state / "pending").exists())
 
+    def assert_recover_reports(self, location, times=2):
+        for _ in range(times):
+            [conflict] = recover_creations(self.root, self.state)["conflicts"]
+            self.assertIn(location, conflict)
+        self.assertTrue((self.state / "pending").exists())
+
+    def test_atomic_save_before_takeout_keeps_reporting_retained_file(self):
+        import apply
+        self.manual_claude()
+        saved, approval = self.approved_plan()
+        take_out = apply._take_out
+        claude = self.root / "CLAUDE.md"
+
+        def atomic_saves(transaction, root_fd, entry):
+            (self.root / "save.tmp").write_bytes(b"save1")
+            os.replace(self.root / "save.tmp", claude)
+            take_out(transaction, root_fd, entry)
+            claude.write_bytes(b"save2")
+
+        with patch("apply._take_out", side_effect=atomic_saves):
+            with self.assertRaisesRegex(ValueError, r"original kept in backups/[0-9a-f]{32}/CLAUDE\.md"):
+                apply_changes(self.root, self.state, saved, approval)
+        self.assertEqual(claude.read_bytes(), b"save2")
+        [retained] = (self.state / "backups").glob("*/CLAUDE.md")
+        self.assertEqual(retained.read_bytes(), b"save1")
+        self.assert_recover_reports(f"backups/{retained.parent.name}/CLAUDE.md")
+        retained.rename(self.base / "CLAUDE.md.save1")
+        self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_kill_after_atomic_save_takeout_keeps_reporting_retained_file(self):
+        self.manual_claude()
+        saved, approval = self.approved_plan()
+        script = """
+import json
+import os
+import sys
+import apply
+
+take_out = apply._take_out
+def atomic_save_then_die(transaction, root_fd, entry):
+    with open(sys.argv[1] + "/save.tmp", "wb") as stream:
+        stream.write(b"save1")
+    os.replace(sys.argv[1] + "/save.tmp", sys.argv[1] + "/CLAUDE.md")
+    take_out(transaction, root_fd, entry)
+    os._exit(9)
+apply._take_out = atomic_save_then_die
+apply.apply_changes(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4])
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", script, str(self.root), str(self.state), json.dumps(saved), approval],
+            env={**os.environ, "PYTHONPATH": str(BASE / "skills/init/scripts")},
+            check=False, timeout=10,
+        )
+        self.assertEqual(run.returncode, 9)
+        self.assertFalse((self.root / "CLAUDE.md").exists())
+        (self.root / "CLAUDE.md").write_bytes(b"save2")
+        self.assert_recover_reports("backups/", times=1)
+        [retained] = (self.state / "backups").glob("*/CLAUDE.md")
+        self.assertEqual(retained.read_bytes(), b"save1")
+        self.assert_recover_reports(f"backups/{retained.parent.name}/CLAUDE.md")
+        self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"save2")
+
     def test_cli_reports_retained_backup_location(self):
         original = self.manual_claude()
         saved, approval = self.approved_plan()
