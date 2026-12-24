@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "skills/init/scripts"))
-from apply import apply_changes, apply_creations, recover_creations
+from apply import apply_changes, apply_creations, recover_creations, validate_written
 from apply_preflight import prepare_approval
 from plan import plan
 
@@ -484,3 +484,64 @@ apply.apply_creations(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.arg
         self.assertEqual(published[1].read_text(), "manual")
         self.assertFalse(published[0].exists())
         self.assertFalse((self.state / "pending").exists())
+
+    def test_report_lists_validated_paths_and_checklist(self):
+        result = apply_changes(self.root, self.state, *self.approved_plan())
+        self.assertIn(".claude/rules/tests.md", result["validated"])
+        self.assertEqual(set(result["validated"]), set(result["created"]) | set(result["modified"]))
+        self.assertEqual(result["checklist"], ["/context", "/permissions", "/hooks", "/mcp", "claude doctor"])
+        self.assertEqual(result["warnings"], [])
+
+    def test_invalid_written_rule_triggers_rollback(self):
+        failure = ValueError("Post-apply validation failed: .claude/rules/tests.md")
+        with patch("apply.validate_written", side_effect=failure):
+            with self.assertRaisesRegex(ValueError, "Post-apply validation failed"):
+                apply_changes(self.root, self.state, *self.approved_plan())
+        self.assertFalse((self.root / "CLAUDE.md").exists())
+        self.assertFalse((self.root / ".claude/rules/tests.md").exists())
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_git_tree_state_is_declared_not_checked(self):
+        msg = "Git working tree state is not checked; review git status for the listed paths before approving."
+        root = self.base / "node-app"
+        shutil.copytree(BASE / "tests/fixtures/node-app", root)
+        self.assertNotIn(msg, plan(root)["inventory"]["limitations"])
+        (root / ".git").mkdir()
+        saved = plan(root)
+        self.assertIn(msg, saved["inventory"]["limitations"])
+        approval = prepare_approval(root, saved)["approval_id"]
+        self.assertEqual(apply_changes(root, self.state, saved, approval)["warnings"], [msg])
+
+    def validate(self, path, content):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content)
+        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        validate_written(fd, [path])
+
+    def test_validate_written_rejects_rule_without_paths(self):
+        self.validate(".claude/rules/tests.md", '---\npaths:\n  - "tests/**"\n---\n# Rule\n')
+        for content in ("---\n---\n# Rule\n", "---\npaths:\n---\n# Rule\n",
+                        '# Rule\npaths:\n  - "tests/**"\n', '---\npaths:\n  - "tests/**"\n---'):
+            with self.subTest(content=content):
+                with self.assertRaisesRegex(ValueError, "Post-apply validation failed: .claude/rules/tests.md"):
+                    self.validate(".claude/rules/tests.md", content)
+
+    def test_validate_written_rejects_invalid_settings_and_long_claude_md(self):
+        self.validate(".claude/settings.json", "{}")
+        self.validate("CLAUDE.md", "line\n" * 200)
+        for path, content in ((".claude/settings.json", "[]"), (".claude/settings.json", '{"a": 1, "a": 2}'),
+                              ("CLAUDE.md", "line\n" * 201)):
+            with self.subTest(path=path, content=content[:20]):
+                with self.assertRaisesRegex(ValueError, f"Post-apply validation failed: {path}"):
+                    self.validate(path, content)
+
+    def test_validate_written_does_not_follow_symlinks(self):
+        (self.root / "real.json").write_text("{}")
+        (self.root / ".claude").mkdir()
+        (self.root / ".claude/settings.json").symlink_to(self.root / "real.json")
+        fd = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        with self.assertRaisesRegex(ValueError, "Post-apply validation failed: .claude/settings.json"):
+            validate_written(fd, [".claude/settings.json"])
