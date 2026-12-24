@@ -12,11 +12,17 @@ TEST_DIRECTORIES = ("test", "tests")
 TEST_EVIDENCE = {"package.json:scripts.test", "pyproject.toml:tool.pytest.ini_options", "pytest.ini"}
 
 
+def _create(path, content, results):
+    if results is not None:
+        results[path] = content.encode("utf-8")
+    return create_action(path, content)
+
+
 def _template(name, **values):
     return Template((TEMPLATES / name).read_text(encoding="utf-8")).substitute(values)
 
 
-def render_instructions(root, inventory, ignored=()):
+def render_instructions(root, inventory, ignored=(), results=None):
     facts = inventory["facts"]
     stack = [f'- {fact["value"]} (source: `{fact["evidence"]}`)'
              for fact in facts if fact["kind"] == "stack"]
@@ -37,11 +43,11 @@ def render_instructions(root, inventory, ignored=()):
                  "reason": "The generated instructions exceed the 200-line limit."}]
 
     if "CLAUDE.md" in inventory["existing_configuration"]:
-        actions = [plan_merge(root, "CLAUDE.md", "managed_discovery", content)]
+        actions = [plan_merge(root, "CLAUDE.md", "managed_discovery", content, results)]
         if actions[0]["action"] == "review":
             return actions
     else:
-        actions = [create_action("CLAUDE.md", content)]
+        actions = [_create("CLAUDE.md", content, results)]
     sources = {fact["evidence"] for fact in facts if fact["kind"] == "project_signal"
                and fact["value"] == fact["evidence"]}
     scopes = [name for name in TEST_DIRECTORIES if name in sources]
@@ -65,7 +71,7 @@ def render_instructions(root, inventory, ignored=()):
             except (OSError, ValueError):
                 empty = False
             if empty:
-                actions.append(create_action(path, rule))
+                actions.append(_create(path, rule, results))
             else:
                 try:
                     same = read_editable(root, path) == rule.encode("utf-8")
@@ -75,11 +81,11 @@ def render_instructions(root, inventory, ignored=()):
                                 "reason": "The existing rule already matches the proposal." if same
                                 else "Existing rules require manual review."})
         else:
-            actions.append(create_action(path, rule))
+            actions.append(_create(path, rule, results))
     return actions
 
 
-def render_settings(root, inventory, *, blocked=False):
+def render_settings(root, inventory, *, blocked=False, results=None):
     path = ".claude/settings.json"
     existing = inventory["existing_configuration"]
     if ".claude/settings.local.json" in existing:
@@ -93,8 +99,8 @@ def render_settings(root, inventory, *, blocked=False):
     content = node_settings(inventory["facts"])
     if content is not None:
         if path in existing:
-            return plan_merge(root, path, "add_policy_rules", content)
-        return create_action(path, content)
+            return plan_merge(root, path, "add_policy_rules", content, results)
+        return _create(path, content, results)
     if path in existing:
         return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
     return {"action": "deferred", "path": path,
