@@ -194,14 +194,52 @@ class ApplyTests(unittest.TestCase):
             (self.root / "CLAUDE.md").write_bytes(b"novo")
 
         with patch("apply._take_out", side_effect=recreate_after):
-            with self.assertRaises((ValueError, FileExistsError)):
+            with self.assertRaisesRegex(ValueError, r"CLAUDE\.md \(original kept in backups/[0-9a-f]{32}/CLAUDE\.md\)"):
                 apply_changes(self.root, self.state, saved, approval)
         self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"novo")
-        self.assertEqual(next((self.state / "backups").glob("*/CLAUDE.md")).read_bytes(), original)
+        retained = next((self.state / "backups").glob("*/CLAUDE.md"))
+        self.assertEqual(retained.read_bytes(), original)
         self.assertFalse((self.root / ".claude").exists())
-        self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
+        location = f"backups/{retained.parent.name}/CLAUDE.md"
+        # Recovery keeps reporting the retained original instead of claiming a clean state.
+        for _ in range(2):
+            [conflict] = recover_creations(self.root, self.state)["conflicts"]
+            self.assertIn(location, conflict)
         self.assertEqual((self.root / "CLAUDE.md").read_bytes(), b"novo")
+        self.assertTrue((self.state / "pending").exists())
+        # Once the user takes the original out of the backups, recovery can finish.
+        retained.rename(self.base / "CLAUDE.md.original")
+        self.assertEqual(recover_creations(self.root, self.state)["conflicts"], [])
         self.assertFalse((self.state / "pending").exists())
+
+    def test_cli_reports_retained_backup_location(self):
+        original = self.manual_claude()
+        saved, approval = self.approved_plan()
+        plan_file = self.base / "plan.json"
+        plan_file.write_text(json.dumps(saved))
+        script = """
+import sys
+import apply
+
+take_out = apply._take_out
+def recreate_after(transaction, root_fd, entry):
+    take_out(transaction, root_fd, entry)
+    with open(sys.argv[2] + "/CLAUDE.md", "wb") as stream:
+        stream.write(b"novo")
+apply._take_out = recreate_after
+sys.argv = sys.argv[1:]
+raise SystemExit(apply.main())
+"""
+        run = subprocess.run(
+            [sys.executable, "-c", script, "apply.py", "--root", str(self.root),
+             "--state-dir", str(self.state), "--plan-file", str(plan_file), "--approval", approval],
+            env={**os.environ, "PYTHONPATH": str(BASE / "skills/init/scripts")},
+            check=False, timeout=10, capture_output=True, text=True,
+        )
+        self.assertEqual(run.returncode, 2)
+        retained = next((self.state / "backups").glob("*/CLAUDE.md"))
+        self.assertEqual(retained.read_bytes(), original)
+        self.assertIn(f"backups/{retained.parent.name}/CLAUDE.md", run.stderr)
 
     def test_rollback_restores_modified_file_after_later_failure(self):
         import apply

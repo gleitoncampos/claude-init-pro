@@ -174,7 +174,7 @@ def _keep_backups(state_fd, transaction, entries):
                         os.fchmod(fd, 0o600)
                     finally:
                         os.close(fd)
-                os.rename(entry["backup"], entry["path"].replace("/", "__"),
+                os.rename(entry["backup"], _backup_name(entry),
                           src_dir_fd=transaction, dst_dir_fd=folder)
             os.fsync(folder)
         finally:
@@ -227,6 +227,35 @@ def _restore(transaction, root_fd, entry):
     return None
 
 
+def _backup_name(entry):
+    return entry["path"].replace("/", "__")
+
+
+def _retained_location(state_fd, entry):
+    """Find an original that an earlier rollback kept, by its preserved inode."""
+    try:
+        backups = os.open("backups", DIRECTORY_FLAGS, dir_fd=state_fd)
+    except FileNotFoundError:
+        return None
+    try:
+        for folder in sorted(os.listdir(backups)):
+            if not stat.S_ISDIR(os.stat(folder, dir_fd=backups, follow_symlinks=False).st_mode):
+                continue
+            try:
+                info = os.stat(f"{folder}/{_backup_name(entry)}", dir_fd=backups, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if [info.st_dev, info.st_ino] == entry["original_identity"]:
+                return f"backups/{folder}/{_backup_name(entry)}"
+    finally:
+        os.close(backups)
+    return None
+
+
+def _kept_message(entry, location):
+    return f"{entry['path']} (original kept in {location})"
+
+
 def _rollback(state_fd, transaction, root_fd, entries):
     result = {"removed": [], "restored": [], "conflicts": []}
     retained = []
@@ -236,6 +265,10 @@ def _rollback(state_fd, transaction, root_fd, entries):
             try:
                 conflict = _restore(transaction, root_fd, entry)
             except FileNotFoundError:
+                # Not in the transaction: never taken out, or kept by an earlier rollback.
+                location = _retained_location(state_fd, entry)
+                if location is not None:
+                    result["conflicts"].append(_kept_message(entry, location))
                 continue
             if conflict is None:
                 result["restored"].append(path)
@@ -257,8 +290,7 @@ def _rollback(state_fd, transaction, root_fd, entries):
     if retained:
         backups = _keep_backups(state_fd, transaction, retained)
         result["conflicts"].extend(
-            f"{entry['path']} (original kept in backups/{backups}/{entry['path'].replace('/', '__')})"
-            for entry in retained
+            _kept_message(entry, f"backups/{backups}/{_backup_name(entry)}") for entry in retained
         )
     if not result["conflicts"]:
         _retire(state_fd, transaction)
@@ -389,9 +421,12 @@ def apply_changes(root, state, supplied, approval):
                     raise ValueError("Target changed before publication")
                 for entry in entries:
                     _publish(transaction, root_fd, entry)
-            except Exception:
+            except Exception as error:
                 touched = [entry for entry in entries if entry.get("published") or entry.get("taken")]
-                _rollback(state_fd, transaction, root_fd, touched)
+                conflicts = _rollback(state_fd, transaction, root_fd, touched)["conflicts"]
+                if conflicts:
+                    raise ValueError("Apply stopped; rollback left conflicts: "
+                                     + "; ".join(conflicts)) from error
                 raise
             modified = [entry for entry in entries if entry["kind"] == "modify"]
             backup = _retire(state_fd, transaction, modified)
