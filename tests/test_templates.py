@@ -35,7 +35,7 @@ class TemplateTests(unittest.TestCase):
         self.assertFalse((self.root / ".claude").exists())
 
     def test_no_directory_evidence_means_no_rule(self):
-        self.assertEqual(list(self.creations()), ["CLAUDE.md"])
+        self.assertNotIn(".claude/rules/tests.md", self.creations())
 
     def test_existing_rules_are_preserved(self):
         (self.root / "tests").mkdir()

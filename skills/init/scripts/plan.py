@@ -6,14 +6,17 @@ from pathlib import Path
 
 from contract import SCHEMA_VERSION, with_plan_hash
 from detect import detect
-from render import render_instructions
+from render import render_instructions, render_settings
 
 
 def plan(root: Path) -> dict:
     inventory = detect(root)
     existing = set(inventory["existing_configuration"])
     actions = []
-    if inventory["conflicts"] or existing.intersection({"CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".gitignore"}):
+    blocked = bool(inventory["conflicts"] or existing.intersection(
+        {"CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".gitignore"}
+    ))
+    if blocked:
         actions.append({"action": "review", "path": "CLAUDE.md", "reason": "Existing instructions, ignore configuration or conflicts require manual review; no overwrite proposed."})
     elif not inventory["facts"] and not inventory["commands"]:
         actions.append({"action": "skip", "path": "CLAUDE.md", "reason": "No evidence supports useful generation."})
@@ -21,7 +24,8 @@ def plan(root: Path) -> dict:
         actions.extend(render_instructions(inventory))
         if not actions:
             actions.append({"action": "skip", "path": "CLAUDE.md", "reason": "No stack or script evidence."})
-    for p in (".claude/settings.json", ".claude/hooks/", ".mcp.json"):
+    actions.append(render_settings(inventory, blocked=blocked))
+    for p in (".claude/hooks/", ".mcp.json"):
         actions.append({"action": "deferred", "path": p, "reason": "Not implemented in the read-only preview."})
     return with_plan_hash({
         "schema_version": SCHEMA_VERSION,

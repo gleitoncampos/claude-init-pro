@@ -4,6 +4,8 @@ import difflib
 from pathlib import Path
 from string import Template
 
+from settings_policy import node_settings
+
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 TEST_DIRECTORIES = ("test", "tests")
 
@@ -59,3 +61,18 @@ def render_instructions(inventory):
             evidence=test_command["evidence"],
         )))
     return actions
+
+
+def render_settings(inventory, *, blocked=False):
+    path = ".claude/settings.json"
+    existing = inventory["existing_configuration"]
+    if path in existing or ".claude/settings.local.json" in existing:
+        return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
+    if blocked:
+        return {"action": "deferred", "path": path,
+                "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal."}
+    content = node_settings(inventory["facts"])
+    if content is not None:
+        return _create(path, content)
+    return {"action": "deferred", "path": path,
+            "reason": "No unambiguous Node.js evidence supports a settings proposal."}
