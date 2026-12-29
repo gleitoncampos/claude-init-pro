@@ -27,3 +27,7 @@ O guard complementa o `permissions.deny` e não é fronteira de segurança. Bypa
 - interpretadores com código inline, como `python -c`.
 
 A leitura é heurística, não um parser completo de bash: heredoc, `$'...'` e outras expansões não são interpretados. Como a remoção de comentários também é heurística, o guard inspeciona o texto sem comentários e o texto cru, com `#` lido como palavra comum, e bloqueia se qualquer das leituras achar comando destrutivo. Na leitura crua, um erro de parse, como o apóstrofo de `# it's`, descarta só o que vem depois dele. Isso reduz, sem eliminar, o risco de perder comando atrás de comentário mal lido, e faz um comentário como `true # ; rm -rf /` também bloquear.
+
+## Formatação PostToolUse opt-in
+
+Com `--hooks format` e aprovação, o apply grava `.claude/hooks/format.py` (modo `0700`) e o registra em `.claude/settings.json` para `Edit|Write|MultiEdit`, com timeout de 30 s. O script só usa a stdlib e não acessa a rede. Ignora arquivo fora de `CLAUDE_PROJECT_DIR`, symlink, inexistente ou de extensão alheia ao formatter. Roda, sem shell e com timeout de 20 s, o binário local do projeto: `node_modules/.bin/prettier`, `node_modules/.bin/biome` ou `.venv/bin/ruff` (ou `ruff` no `PATH`). Esse binário é código do projeto e roda a cada edição, com os privilégios da sessão: aprovar o hook é confiar nele. Falha ou timeout saem com exit 1 e não desfazem a edição; o hook nunca bloqueia.

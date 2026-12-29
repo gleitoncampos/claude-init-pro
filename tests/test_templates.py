@@ -62,6 +62,14 @@ class SkillTests(unittest.TestCase):
         self.assertIn(approval, text)
         self.assertLess(text.index(approval), text.index("apply.py --root"))
 
+    def test_skill_replans_with_chosen_hooks(self):
+        text = (BASE / "skills/init/SKILL.md").read_text(encoding="utf-8")
+        step = text.split("## 3. Hooks", 1)[1].split("## 4.", 1)[0]
+        self.assertIn('(umask 077 && python3 "${CLAUDE_PLUGIN_ROOT}"/skills/init/scripts/plan.py --root . '
+                      '--hooks HOOKS > "STATE_DIR/plan.json")', step)
+        self.assertIn("Do not create or register hooks by any other means.", step)
+        self.assertNotIn("not implemented", text.split("## 2.", 1)[1].split("## 4.", 1)[0])
+
     def test_dry_run_forbids_recover(self):
         text = (BASE / "skills/init/SKILL.md").read_text(encoding="utf-8")
         sections = {part.split("\n", 1)[0]: part for part in re.split(r"^## ", text, flags=re.M)[1:]}
