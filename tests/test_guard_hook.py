@@ -79,6 +79,40 @@ class GuardScriptTests(unittest.TestCase):
             with self.subTest(tool=tool, tool_input=tool_input):
                 self.assert_blocked(tool, tool_input)
 
+    def test_guard_blocks_behind_reserved_words_and_redirections(self):
+        for command in ("if true; then rm -rf /; fi", "for x in 1; do rm -rf /; done",
+                        "while true; do git reset --hard; break; done", "{ rm -rf /; }", "! rm -rf /",
+                        "time rm -rf /", "time -p git push -f origin main", "coproc rm -rf /",
+                        ">/dev/null rm -rf /", "2>/dev/null rm -rf /", "&>/dev/null git reset --hard",
+                        "if rm -rf /; then :; fi", "until false; do :; done; else rm -rf ~",
+                        "rm >/dev/null -rf /", "</dev/null 2>&1 rm -rf ."):
+            with self.subTest(command=command):
+                self.assert_blocked("Bash", {"command": command})
+
+    def test_guard_unwraps_common_wrappers_and_shells(self):
+        for command in ("cd /tmp && timeout 60 rm -rf ./", "timeout 5 rm -rf /",
+                        "timeout -s KILL -k 5 10s git push -f origin main", "xargs rm -rf / </dev/null",
+                        "xargs -n 1 rm -rf /", "stdbuf -oL rm -rf /", "stdbuf -o L rm -rf /",
+                        "ionice -c3 rm -rf /", "ionice -c 3 rm -rf /", "doas rm -rf /", "doas -u root rm -rf /",
+                        "env -S 'rm -rf /'", "env --split-string='git reset --hard'", "env -S'rm -rf /'",
+                        "dash -c 'rm -rf /'", "ksh -c 'rm -rf /'", "fish -c 'rm -rf /'", "busybox rm -rf /",
+                        "busybox sh -c 'git reset --hard'"):
+            with self.subTest(command=command):
+                self.assert_blocked("Bash", {"command": command})
+
+    def test_guard_blocks_abbreviated_git_options(self):
+        for command in ("git reset --har", "git reset --ha HEAD~1", "git clean --forc -d",
+                        "git clean --fo -d", "git push --forc origin main", "git push --force-w origin x"):
+            with self.subTest(command=command):
+                self.assert_blocked("Bash", {"command": command})
+
+    def test_guard_paths_ignore_case(self):
+        for path in (".ENV", "/p/.Env.local", ".GIT/config", "sub/.Git/HEAD"):
+            with self.subTest(path=path):
+                self.assert_blocked("Edit", {"file_path": path})
+        result = run_guard({"tool_name": "Edit", "tool_input": {"file_path": ".ENV.example"}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_guard_allows_legitimate_actions(self):
         for tool, tool_input in ALLOW + [
             ("Bash", {"command": "git clean -n"}), ("Bash", {"command": "git reset --soft HEAD~1"}),
@@ -86,6 +120,11 @@ class GuardScriptTests(unittest.TestCase):
             ("Write", {"file_path": "docs/env.md"}),
             ("Bash", {"command": "echo hi # it's fine"}), ("Bash", {"command": "git status # don't worry"}),
             ("Bash", {"command": "# rm -rf /\ngit status"}), ("Bash", {"command": "echo 'a # b' \"c # d\" \\# e"}),
+            ("Bash", {"command": "if true; then echo ok; fi"}), ("Bash", {"command": ">/dev/null ls"}),
+            ("Bash", {"command": "timeout 60 git status"}), ("Bash", {"command": "time make test 2>&1"}),
+            ("Bash", {"command": "xargs rm -f < files.txt"}), ("Bash", {"command": "env -S 'git status'"}),
+            ("Bash", {"command": "git push --follow-tags origin main"}), ("Bash", {"command": "git reset --soft"}),
+            ("Bash", {"command": "for f in *.log; do rm -f \"$f\"; done"}), ("Edit", {"file_path": "src/Environment.ts"}),
         ]:
             with self.subTest(tool=tool, tool_input=tool_input):
                 result = run_guard({"tool_name": tool, "tool_input": tool_input})

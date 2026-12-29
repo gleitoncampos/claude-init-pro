@@ -12,10 +12,18 @@ EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 SEPARATORS = set(";&|()\n")
 # Single characters after which "#" starts a word; an escaped pair never matches.
 WORD_BREAKS = set(" \t\n;&|()<>")
-PREFIXES = {"sudo", "env", "command", "exec", "nice", "nohup"}
-OPTION_ARGUMENTS = {"sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"},
-                    "env": {"-u", "-C", "-S"}, "exec": {"-a"}, "nice": {"-n"}}
-SHELLS = {"bash", "sh", "zsh"}
+PREFIXES = {"sudo", "doas", "env", "command", "exec", "nice", "nohup", "time", "timeout", "xargs", "stdbuf",
+            "ionice", "busybox"}
+OPTION_ARGUMENTS = {"sudo": {"-u", "-g", "-C", "-D", "-h", "-p", "-r", "-t", "-U"}, "doas": {"-u", "-C"},
+                    "env": {"-u", "-C"}, "exec": {"-a"}, "nice": {"-n"}, "time": {"-f", "-o"},
+                    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+                    "xargs": {"-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"},
+                    "stdbuf": {"-i", "-o", "-e"}, "ionice": {"-c", "-n", "-p"}}
+# Positional arguments a prefix reads before the command, such as the duration of timeout.
+PREFIX_POSITIONALS = {"timeout": 1}
+# Reserved words that may come before a simple command; "{", "}" and "!" included.
+RESERVED = {"if", "then", "elif", "else", "while", "until", "do", "{", "}", "!", "coproc"}
+SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
 RM_TARGETS = {"/", "~", ".", "*", "/*", "~/*", "./*"}
 GIT_OPTION_ARGUMENTS = {"-C", "-c"}
 MAX_DEPTH = 3
@@ -26,7 +34,8 @@ class Blocked(Exception):
 
 
 def check_path(path):
-    parts = path.split("/")
+    # Case-insensitive file systems, such as the macOS default, open ".ENV" as ".env".
+    parts = path.casefold().split("/")
     if ".git" in parts:
         raise Blocked(f"editing Git metadata is not allowed: {path}")
     name = parts[-1]
@@ -91,17 +100,56 @@ def is_assignment(word):
     return word.partition("=")[0].isidentifier() and "=" in word
 
 
+def is_redirection(word):
+    return bool(word) and set(word) <= set("<>&") and bool(set(word) & set("<>"))
+
+
+def strip_redirections(words):
+    """Drop redirections and their targets; a number right before one is its file descriptor."""
+    kept, index = [], 0
+    while index < len(words):
+        if is_redirection(words[index]):
+            if kept and kept[-1].isdigit():
+                kept.pop()
+            index += 2
+            continue
+        kept.append(words[index])
+        index += 1
+    return kept
+
+
+def split_string(name, word):
+    """Return the command given to env -S or --split-string, or None."""
+    if name != "env":
+        return None
+    for option in ("--split-string=", "-S"):
+        if word.startswith(option) and word != "-S":
+            return word[len(option):]
+    return None
+
+
 def strip_prefixes(words):
     while words:
         name = posixpath.basename(words[0])
-        if is_assignment(words[0]):
+        if is_assignment(words[0]) or words[0] in RESERVED:
             words = words[1:]
             continue
         if name not in PREFIXES:
             break
         words = words[1:]
         while words and (words[0].startswith("-") or (name == "env" and is_assignment(words[0]))):
+            script = split_string(name, words[0])
+            if words[0] in ("-S", "--split-string") and name == "env":
+                script, words = (words[1] if len(words) > 1 else ""), words[1:]
+            if script is not None:
+                try:
+                    words = shlex.split(script) + words[1:]
+                except ValueError:
+                    raise Blocked("the command could not be parsed") from None
+                break
             words = words[2:] if words[0] in OPTION_ARGUMENTS.get(name, ()) else words[1:]
+        else:
+            words = words[PREFIX_POSITIONALS.get(name, 0):]
     return words
 
 
@@ -124,6 +172,11 @@ def check_rm(arguments):
         raise Blocked("recursive forced removal of /, ~, . or * is not allowed")
 
 
+def long_option(argument, option):
+    """Git accepts any unambiguous prefix of a long option, such as --har for --hard."""
+    return len(argument) > 2 and option.startswith(argument)
+
+
 def check_git(arguments):
     while arguments and arguments[0].startswith("-"):
         arguments = arguments[2:] if arguments[0] in GIT_OPTION_ARGUMENTS else arguments[1:]
@@ -131,14 +184,13 @@ def check_git(arguments):
         return
     command, rest = arguments[0], arguments[1:]
     if command == "push" and ("f" in short_flags(rest) or any(
-            argument in ("--force", "--force-with-lease") or argument.startswith("--force-with-lease=")
-            for argument in rest)):
+            argument.startswith("--force") or long_option(argument, "--force") for argument in rest)):
         raise Blocked("git push --force is not allowed")
-    if command == "reset" and "--hard" in rest:
+    if command == "reset" and any(long_option(argument, "--hard") for argument in rest):
         raise Blocked("git reset --hard is not allowed")
     if command == "clean":
         flags = short_flags(rest)
-        if ("f" in flags or "--force" in rest) and "d" in flags:
+        if ("f" in flags or any(long_option(argument, "--force") for argument in rest)) and "d" in flags:
             raise Blocked("git clean -f -d is not allowed")
 
 
@@ -147,7 +199,7 @@ def check_command(command, depth=0):
         raise Blocked("shell nesting is too deep to inspect")
     # The comment stripper is a heuristic, so the raw text is inspected as well.
     for words in [*segments(command), *segments(command, raw=True)]:
-        words = strip_prefixes(words)
+        words = strip_prefixes(strip_redirections(words))
         if not words:
             continue
         name, arguments = posixpath.basename(words[0]), words[1:]
