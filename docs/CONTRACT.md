@@ -67,3 +67,20 @@ python3 skills/init/scripts/apply_preflight.py --root /caminho/do/projeto --plan
 ```
 
 A primeira execução apresenta o identificador e as alterações esperadas. A segunda confere o identificador informado. Ele é uma confirmação de revisão explícita e não autentica um terceiro. O resultado tem `write_available: false`. O apply futuro deve verificar a aprovação e as precondições novamente junto à escrita, pela mesma raiz aberta. A pré-checagem não cria backups, não ativa hooks e não grava arquivos do alvo.
+
+## Apply experimental para novos arquivos
+
+O primeiro apply da #11 roda pela CLI Python, separado de `/init-pro:init`. Ele aceita somente planos de criação nova para `CLAUDE.md`, `.claude/rules/tests.md` e `.claude/settings.json`. Planos com modificações ou revisão manual são recusados. Use um diretório privado (`0700`) fora do projeto e no mesmo filesystem, em uma fixture descartável.
+
+```sh
+mkdir -m 700 /caminho/privado/init-state
+python3 skills/init/scripts/plan.py --root /caminho/do/projeto > /tmp/init-plan.json
+python3 skills/init/scripts/apply_preflight.py --root /caminho/do/projeto --plan-file /tmp/init-plan.json
+python3 skills/init/scripts/apply.py --root /caminho/do/projeto --state-dir /caminho/privado/init-state --plan-file /tmp/init-plan.json --approval ID_REVISADO
+```
+
+O apply replaneja antes de escrever. Ele sincroniza conteúdo e journal no estado privado antes da primeira publicação. Cada arquivo aparece pronto no destino por um link atômico que falha se o nome já existir. Os arquivos gerados têm modo `0600`. O fluxo não executa comandos do alvo, não altera o índice do Git e não ativa hooks.
+
+Se houver interrupção, execute `apply.py --recover --root <alvo> --state-dir <estado>`. A recuperação remove apenas arquivos da transação com inode e hash esperados. Se encontrar conteúdo modificado, preserva o arquivo, lista o conflito e mantém o journal. Diretórios vazios criados durante o apply podem permanecer. O próximo plano aceita um diretório de rules verificado como vazio. Um encerramento durante a limpeza pode deixar uma pasta `finished-*` no estado privado. Isso não reverte uma transação já concluída.
+
+Use o mesmo estado para todas as operações de uma fixture. O bloqueio cobre operações concorrentes com esse estado. Interrompa editores externos durante o apply e a recuperação. Esses processos não participam do bloqueio e podem disputar o arquivo entre a verificação e a remoção. A criação de arquivos é atômica por arquivo. A transação completa é recuperável pelo journal, sem atomicidade de grupo. Backups de originais e apply de modificações ainda não fazem parte deste estágio.
