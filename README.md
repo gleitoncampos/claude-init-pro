@@ -21,7 +21,7 @@ cd /caminho/do/projeto
 claude --plugin-dir /caminho/claude-init-pro
 ```
 
-Na sessão, `/init-pro:init`. O manifesto de marketplace é preliminar e também precisa de validação na versão instalada. A versão mínima do Claude Code não está estabelecida.
+Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26.04, Python 3.14): `--plugin-dir`, plano dry-run, apply com e sem hooks, guard, format e permissões. A instalação pelo marketplace local passou na CLI (`claude plugin marketplace add` e `claude plugin install`); a sessão a partir dessa instalação ainda não foi testada. Não testado no macOS. A versão mínima do Claude Code não está estabelecida.
 
 ## Limites da preview
 
