@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import subprocess
@@ -182,3 +183,54 @@ apply.apply_creations(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.arg
                 apply_creations(self.root, self.state, saved, approval)
         self.assertEqual(len(recover_creations(self.root, self.state)["removed"]), 2)
         self.assertEqual(len(apply_creations(self.root, self.state, *self.approved_plan())["created"]), 3)
+
+    def test_claude_directory_symlink_is_refused(self):
+        import apply
+        saved, approval = self.approved_plan()
+        outside = self.base / "outside"
+        outside.mkdir()
+        replan = apply.prepare_approval
+        calls = []
+
+        def swap_after_last_replan(root, supplied, approval=None):
+            checked = replan(root, supplied, approval)
+            calls.append(root)
+            # An earlier swap would be caught by detection, never reaching O_NOFOLLOW.
+            if len(calls) == 2:
+                (self.root / ".claude").symlink_to(outside, target_is_directory=True)
+            return checked
+
+        with patch("apply.prepare_approval", side_effect=swap_after_last_replan):
+            with self.assertRaises((ValueError, OSError)):
+                apply_creations(self.root, self.state, saved, approval)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertFalse((self.root / "CLAUDE.md").exists())
+        self.assertFalse((self.state / "pending").exists())
+
+    def test_traversal_path_in_supplied_plan_is_refused(self):
+        saved, approval = self.approved_plan()
+        tampered = copy.deepcopy(saved)
+        tampered["actions"][0]["path"] = "../escape.md"
+        with self.assertRaisesRegex(ValueError, "portable relative path"):
+            apply_creations(self.root, self.state, tampered, approval)
+        self.assertFalse((self.base / "escape.md").exists())
+
+    def test_concurrent_edit_during_publication_is_preserved(self):
+        import apply
+        saved, approval = self.approved_plan()
+        publish = apply._publish
+        published = []
+
+        def edit_before_second(transaction, root_fd, entry):
+            published.append(self.root / entry["path"])
+            if len(published) == 2:
+                published[1].parent.mkdir(parents=True, exist_ok=True)
+                published[1].write_text("manual")
+            publish(transaction, root_fd, entry)
+
+        with patch("apply._publish", side_effect=edit_before_second):
+            with self.assertRaises((ValueError, FileExistsError)):
+                apply_creations(self.root, self.state, saved, approval)
+        self.assertEqual(published[1].read_text(), "manual")
+        self.assertFalse(published[0].exists())
+        self.assertFalse((self.state / "pending").exists())
