@@ -31,6 +31,9 @@ SUBCOMMAND_RUNNERS = {"npm": {"exec", "x"}, "pnpm": {"exec", "dlx"}, "yarn": {"e
                       "uv": {"run", "tool"}, "poetry": {"run"}, "pipx": {"run"}, "pdm": {"run"},
                       "hatch": {"run"}, "docker": {"run", "exec"}, "podman": {"run", "exec"},
                       "kubectl": {"exec"}}
+# Words that only group subcommands, as in "docker compose run".
+SUBCOMMAND_GROUPS = {"compose"}
+CONTAINER_RUNNERS = {"docker", "podman", "kubectl"}
 # Git options taking a separate value; dropped with the other global options so "git -C . push" reads
 # as "git push".
 GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}
@@ -70,18 +73,41 @@ def _runs_anything(pattern):
     if "*" not in pattern:
         return False
     head = pattern.split("*", 1)[0]
-    words = head.split()
+    return _command_open(head.split(), glued=not head[-1:].isspace())
+
+
+def _command_open(words, glued):
+    """True when the words before the wildcard leave the command to it."""
     while words and ASSIGNMENT.match(words[0]):
         words = words[1:]
-    if not words or (len(words) == 1 and not head[-1:].isspace()):
+    if not words or (len(words) == 1 and glued):
         # The wildcard is the program or part of its name, as in "FOO=1 *" or "py*".
         return True
-    program = PurePosixPath(words[0]).name
-    if program in COMMAND_RUNNERS or SUBCOMMAND_RUNNERS.get(program, set()) & set(words[1:]):
+    program, rest = PurePosixPath(words[0]).name, words[1:]
+    if program in COMMAND_RUNNERS:
         return True
+    if program in SUBCOMMAND_RUNNERS:
+        runner = next((index for index, word in enumerate(rest) if word in SUBCOMMAND_RUNNERS[program]), None)
+        if runner is None:
+            # The subcommand itself is open: "npm:*", "npm --prefix . *", "docker compose *".
+            left = _skip_options(rest, SUBCOMMAND_GROUPS)
+            return not left or (glued and len(left) == 1)
+        after = _skip_options(rest[runner + 1:], ())
+        # docker and kubectl run in a container or pod named first: "docker exec app *".
+        if program in CONTAINER_RUNNERS:
+            after = _skip_options(after[1:], ())
+        return _command_open(after, glued)
     # Only options between an interpreter and the wildcard: "python3.12 *", "bash -c*", "git -c *".
     return (re.sub(r"[\d.]+$", "", program) in OPTION_RUNNERS
-            and all(word.startswith("-") for word in words[1:]))
+            and all(word.startswith("-") for word in rest))
+
+
+def _skip_options(words, groups):
+    """Drop leading options and group words; an option without "=" takes the next word as its value."""
+    while words and (words[0].startswith("-") or words[0] in groups):
+        takes_value = words[0].startswith("-") and "=" not in words[0] and words[0] != "--"
+        words = words[2:] if takes_value and words[1:2] and not words[1].startswith("-") else words[1:]
+    return words
 
 
 def _broad_allow(rule, proposed):

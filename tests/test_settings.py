@@ -177,6 +177,23 @@ class SettingsTests(unittest.TestCase):
             {"allow": ["Bash(git -C. push *)"]},
             {"allow": ["Bash(git --git-dir .git push *)"]},
             {"allow": ["Bash(/usr/bin/timeout 5 *)"]},
+            {"allow": ["Bash(npm:*)"]},
+            {"allow": ["Bash(pnpm:*)"]},
+            {"allow": ["Bash(yarn:*)"]},
+            {"allow": ["Bash(uv:*)"]},
+            {"allow": ["Bash(docker:*)"]},
+            {"allow": ["Bash(podman *)"]},
+            {"allow": ["Bash(kubectl:*)"]},
+            {"allow": ["Bash(poetry *)"]},
+            {"allow": ["Bash(npm --silent *)"]},
+            {"allow": ["Bash(docker compose *)"]},
+            {"allow": ["Bash(npm --prefix . *)"]},
+            {"allow": ["Bash(npm ex*)"]},
+            {"allow": ["Bash(docker exec app *)"]},
+            {"allow": ["Bash(kubectl exec pod -- *)"]},
+            {"allow": ["Bash(uv run python *)"]},
+            {"allow": ["Bash(uv run --with x *)"]},
+            {"allow": ["Bash(npm --silent --prefix . *)"]},
         )
         for permissions in broad:
             with self.subTest(permissions=permissions):
@@ -190,7 +207,15 @@ class SettingsTests(unittest.TestCase):
                       ["Bash(bash --version)"], ["Bash(sh -c)"], ["Bash(git --version)"], ["Read(./src/**)"],
                       ["Bash(ls:*)"], ["Bash(cat *)"], ["Bash(grep *)"], ["Bash(rg *)"], ["Bash(pytest *)"],
                       ["Bash(eslint *)"], ["Bash(prettier --write *)"], ["Bash(mkdir -p *)"], ["Bash(tree *)"],
-                      ["Bash(./scripts/test.sh *)"]):
+                      ["Bash(./scripts/test.sh *)"],
+                      ["Bash(pnpm exec vitest:*)"],
+                      ["Bash(uv run pytest:*)"],
+                      ["Bash(docker compose exec app npm test:*)"],
+                      ["Bash(npm --prefix . test *)"],
+                      ["Bash(docker compose up *)"],
+                      ["Bash(uv run --with x pytest *)"],
+                      ["Bash(uv run --with=x pytest *)"],
+                      ["Bash(kubectl exec pod -- pytest *)"]):
             with self.subTest(allow=allow):
                 settings.write_text(json.dumps({"permissions": {"allow": allow, "defaultMode": "default"}}))
                 self.assertEqual(self.settings_actions()[0]["action"], "propose_modify")
