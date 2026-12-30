@@ -13,7 +13,7 @@ python3 skills/init/scripts/plan.py --root /caminho/do/projeto --dry-run
 python3 -m unittest discover -s tests -v
 ```
 
-Integração Claude Code proposta (ainda não validada em runtime):
+Integração Claude Code (validada em runtime no Claude Code 2.1.358, Linux; macOS não testado):
 
 ```sh
 claude plugin validate --strict /caminho/claude-init-pro
@@ -21,7 +21,7 @@ cd /caminho/do/projeto
 claude --plugin-dir /caminho/claude-init-pro
 ```
 
-Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26.04, Python 3.14): `--plugin-dir`, plano dry-run, apply com e sem hooks, guard, format e permissões. A instalação pelo marketplace local passou na CLI (`claude plugin marketplace add` e `claude plugin install`); a sessão a partir dessa instalação ainda não foi testada. Não testado no macOS. A versão mínima do Claude Code não está estabelecida.
+Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26.04, Python 3.14): `--plugin-dir`, plano dry-run, apply com e sem hooks, guard, format e permissões. Pelo marketplace local (`claude plugin marketplace add` e `claude plugin install`, escopo de projeto), sem `--plugin-dir`, a sessão carregou `/init-pro:init` e apresentou o plano dry-run sem alterar o alvo. Não testado no macOS. A versão mínima do Claude Code não está estabelecida.
 
 ## Limites da preview
 
@@ -29,7 +29,7 @@ Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26
 - O relatório opcional `detect.py --filesystem` usa Git para inventário recursivo limitado. Veja [contrato e limites](docs/CONTRACT.md#relatório-de-metadados-do-filesystem-e-git).
 - Sugere apenas comandos Node.js declarados por nome; não imprime corpo de scripts, não cria allowlists e não abre MCP ou arquivos de segredo. Os comandos detectados não são automaticamente confiáveis.
 - Gera diffs de criação de CLAUDE.md e de uma rule de testes com evidência. Para arquivos existentes, mostra apenas a nova seção gerenciada ou as regras propostas, sem expor o conteúdo anterior. Hash determinístico informativo, não mecanismo de aprovação.
-- Settings conservadores aparecem como proposta em Node.js, com allow vazio. As regras de permissão não substituem sandbox. A CLI Python tem [apply experimental para criação e modificação](docs/CONTRACT.md#apply-experimental-para-novos-arquivos), com backup privado e recuperação. O comando do Claude Code expõe esse fluxo e só aplica depois da aprovação do `approval_id`. Hooks e validação em runtime estão pendentes. Não há garantia de segurança contra mudanças concorrentes no filesystem; usar em fixture/repo local confiável durante desenvolvimento.
+- Settings conservadores aparecem como proposta em Node.js, com allow vazio. As regras de permissão não substituem sandbox. A CLI Python tem [apply experimental para criação e modificação](docs/CONTRACT.md#apply-experimental-para-novos-arquivos), com backup privado e recuperação. O comando do Claude Code expõe esse fluxo e só aplica depois da aprovação do `approval_id`. Os hooks `guard` e `format` são opt-in e foram validados em sessão no Claude Code 2.1.358 (Linux); macOS não testado. Não há garantia de segurança contra mudanças concorrentes no filesystem; usar em fixture/repo local confiável durante desenvolvimento.
 - Sem telemetria, sem rede, sem auto-commit no alvo. Distribuído sob a licença MIT ([LICENSE](LICENSE)).
 
 ## Documentação
