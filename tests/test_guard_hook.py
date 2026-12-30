@@ -127,11 +127,13 @@ class GuardScriptTests(unittest.TestCase):
                         "fish --init-command='rm -rf /'", "fish -c 'echo' -C 'rm -rf /'", "fish -iC 'rm -rf ~'",
                         "rm -rf ..", "rm -rf ./..", "rm -rf ../*", "rm -rf ~/../..", "rm -rf $HOME/../..",
                         "rm -rf /tmp/..", "rm -rf ?*", "rm -rf [!.]*", "rm -rf {*,.*}", "rm -rf .??*",
-                        "rm -rf ~/[a-z]*", "rm -rf ../.*", "rm -rf ~/build/.."):
+                        "rm -rf ~/[a-z]*", "rm -rf ../.*", "rm -rf ~/build/..",
+                        "rm -rf {~,x}", "rm -rf {x,~/*}", "rm -rf {.,x}/*", "rm -rf /*/*", "rm -rf ~/*/*",
+                        "rm -rf ./*/*", "rm -rf " + "{a,b}" * 7):
             with self.subTest(command=command):
                 self.assert_blocked("Bash", {"command": command})
         for command in ("rm -rf ../build", "rm -rf *.log", "rm -rf build/*",
-                        "rm -rf /tmp/x", "bash -C -c 'echo ok'", "fish -C 'set x 1' -c 'git status'"):
+                        "rm -rf /tmp/x", "rm -rf {build,dist}", "rm -rf build/*/*", "rm -rf {a..z}*", "bash -C -c 'echo ok'", "fish -C 'set x 1' -c 'git status'"):
             with self.subTest(command=command):
                 result = run_guard({"tool_name": "Bash", "tool_input": {"command": command}})
                 self.assertEqual(result.returncode, 0, result.stderr)

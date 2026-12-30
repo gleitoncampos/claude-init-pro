@@ -28,6 +28,9 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
 # rm targets made only of these parts reach /, ~, . or a parent; a bracket expression counts as "*".
 RM_ROOTS = {"", "~", ".", ".."}
 GLOB_CLASS = re.compile(r"\[[^]]*\]")
+# Brace expansion with commas, as in "{~,x}"; past the limit the rm is blocked unread.
+BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
+MAX_BRACE_WORDS = 64
 # Words a shell expands to the home or current directory before rm sees them.
 RM_ALIASES = {"$HOME": "~", "${HOME}": "~", "~+": ".", "$PWD": ".", "${PWD}": "."}
 GIT_OPTION_ARGUMENTS = {"-C", "-c"}
@@ -202,18 +205,34 @@ def check_rm(arguments):
     # GNU rm accepts any unambiguous prefix of a long option, such as --rec and --forc.
     recursive = bool(flags & {"r", "R"}) or any(long_option(argument, "--recursive") for argument in arguments)
     force = "f" in flags or any(long_option(argument, "--force") for argument in arguments)
-    targets = [rm_target(argument) for argument in arguments if not argument.startswith("-")]
+    targets = [rm_target(word) for argument in arguments if not argument.startswith("-")
+               for word in expand_braces(argument)]
     if recursive and force and any(broad_target(target) for target in targets):
         raise Blocked("recursive forced removal of /, ~, ., .. or a bare glob in them is not allowed")
 
 
+def expand_braces(word):
+    words, done = [word], []
+    while words:
+        current = words.pop()
+        match = BRACE.search(current)
+        if not match:
+            done.append(current)
+        else:
+            words.extend(current[:match.start()] + choice + current[match.end():]
+                         for choice in match.group(1).split(","))
+        if len(words) + len(done) > MAX_BRACE_WORDS:
+            raise Blocked("too many brace alternatives in an rm target")
+    return done
+
+
 def broad_target(target):
-    """True for /, ~, . and .. chains, optionally ending in a glob with no literal name, such as "?*"."""
-    *directories, last = target.split("/")
-    if any(part not in RM_ROOTS for part in directories):
-        return False
-    bare = GLOB_CLASS.sub("*", last).translate(str.maketrans("", "", "{},"))
-    return bare in RM_ROOTS or (set(bare) <= set("*?.") and bool(set(bare) & set("*?")))
+    """True when every part is /, ~, . or .., or a glob with no literal name: "~/../..", "?*", "/*/*"."""
+    return all(part in RM_ROOTS or bare_glob(GLOB_CLASS.sub("*", part)) for part in target.split("/"))
+
+
+def bare_glob(part):
+    return set(part) <= set("*?.") and bool(set(part) & set("*?"))
 
 
 def long_option(argument, option):
