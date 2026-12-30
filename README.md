@@ -32,12 +32,12 @@ claude plugin marketplace add gleitoncampos/claude-init-pro
 claude plugin install init-pro@claude-init-pro
 ```
 
-A instalação foi testada com o marketplace a partir de um clone local (`claude plugin marketplace add /caminho/claude-init-pro`, escopo de projeto). Direto do GitHub (`claude plugin marketplace add gleitoncampos/claude-init-pro` e `claude plugin install init-pro@claude-init-pro`, em configuração isolada), a instalação funcionou no Claude Code 2.1.358; a sessão de dry-run usou essa cópia instalada com `--plugin-dir`. A validação oficial do plugin e do marketplace está na [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15).
+A instalação foi testada com o marketplace a partir de um clone local (`claude plugin marketplace add /caminho/claude-init-pro`, escopo de projeto). Direto do GitHub (`claude plugin marketplace add gleitoncampos/claude-init-pro` e `claude plugin install init-pro@claude-init-pro`, em configuração isolada), a instalação funcionou no Claude Code 2.1.358; a sessão de dry-run usou essa cópia instalada com `--plugin-dir`. Em 2026-12-30, uma sessão real no Linux instalou o plugin por um marketplace local de diretório e rodou dry-run, apply aprovado e segunda execução sem alterações numa fixture Node.js; os critérios restantes da validação seguem na [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15).
 
 ## Compatibilidade
 
 - Claude Code: testado no 2.1.358, que é a versão mínima, declarada em `engines.claude-code` no `plugin.json`.
-- Sistema: Linux testado em sessão (Ubuntu 26.04). macOS roda a suíte no CI, mas o plugin não foi testado em sessão do Claude Code. Windows não é suportado.
+- Sistema: Linux testado em sessão real do Claude Code (Ubuntu 26.04.1). macOS só com testes automáticos no CI (suíte e `claude plugin validate --strict`), sem sessão real do Claude Code. Windows não é suportado.
 - Python: 3.11+; o CI cobre 3.11, 3.12 e 3.13.
 
 ## Limites da preview

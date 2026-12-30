@@ -2,7 +2,7 @@
 
 ## Versões suportadas
 
-O projeto está em preview de desenvolvimento (`0.1.0-dev`) e ainda não tem release publicada. Correções de segurança entram na `main`; não há backport.
+Só a versão mais recente, `0.1.0`, recebe correções. Correções de segurança entram na `main`; não há backport.
 
 ## Reportar uma vulnerabilidade
 

@@ -2,12 +2,12 @@
 
 Fonte de verdade técnica: [SPECIFICATION.md](SPECIFICATION.md), especialmente §§ 2–7. A preview não equivale ao MVP.
 
-## Estado atual — 0.1.0-dev
+## Estado atual — 0.1.0
 
 - [x] Estrutura inicial do plugin, marketplace preliminar, detector e planner somente leitura.
 - [x] Fixtures e 11 testes unitários locais aprovados no bootstrap.
 - [x] Workflow de CI configurado para Python 3.11, 3.12 e 3.13.
-- [ ] MVP end-to-end; validação oficial no Claude Code ainda pendente.
+- [x] Fluxo Node.js validado em sessão real do Claude Code no Linux (dry-run, apply aprovado, segunda execução sem alterações); Python, projetos já configurados e recuperação após interrupção só por testes automáticos; macOS só com testes automáticos no CI.
 
 ## Planejamento por release
 
@@ -97,7 +97,7 @@ O smoke da preview em [#26](https://github.com/gleitoncampos/claude-init-pro/iss
 - Nenhum valor de segredo em logs, diffs ou arquivos gerados; nunca executar código durante detecção.
 - CLAUDE.md ≤ 200 linhas, comandos apenas com evidência, rules condicionais e settings conservadores.
 - Testes unitários, snapshots, adversariais e CI aprovados; validar plugin real e conferir /context, /permissions, /hooks, /mcp e doctor.
-- Verificar incertezas registradas na especificação, documentar riscos residuais, licença escolhida pelo mantenedor e versões do Claude Code testadas em Linux e macOS.
+- Verificar incertezas registradas na especificação, documentar riscos residuais, licença escolhida pelo mantenedor e versões do Claude Code testadas em Linux (sessão real) e macOS (testes automáticos no CI, por decisão do mantenedor em 2026-12-30).
 
 ## Governança do desenvolvimento
 

@@ -1,6 +1,6 @@
 # Contribuir
 
-O Claude Init Pro está em preview de desenvolvimento (`0.1.0-dev`). Issues e pull requests são bem-vindos; mudanças fora do [roadmap](docs/ROADMAP.md) precisam de decisão do mantenedor antes da implementação.
+O Claude Init Pro está na versão `0.1.0`. Issues e pull requests são bem-vindos; mudanças fora do [roadmap](docs/ROADMAP.md) precisam de decisão do mantenedor antes da implementação.
 
 ## Antes de abrir
 
