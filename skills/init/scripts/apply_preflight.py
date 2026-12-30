@@ -34,7 +34,8 @@ def prepare_approval(root, supplied, approval=None):
     validate_plan(supplied)
     target = Path(os.path.abspath(root))
     identity = _root_identity(target)
-    current, results = plan_with_results(target)
+    hooks = supplied.get("hooks_requested", [])
+    current, results = plan_with_results(target, hooks)
     if _root_identity(target) != identity or current["plan_sha256"] != supplied["plan_sha256"]:
         raise ValueError("Target or plan changed; generate and review a new plan")
     if current["inventory"]["conflicts"] or any(
@@ -52,8 +53,7 @@ def prepare_approval(root, supplied, approval=None):
         "approval_schema_version": 1,
         "plan_sha256": current["plan_sha256"],
         "target": identity,
-        # This preflight only supports plans with no hook activation.
-        "hooks": [],
+        "hooks": hooks,
         "actions": [
             {key: action[key] for key in ("action", "path", "preconditions", "result_sha256")}
             for action in actions

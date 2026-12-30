@@ -47,6 +47,16 @@ class ApplyTests(unittest.TestCase):
                              for item in plan(self.root)["actions"]))
         self.assertFalse((self.state / "pending").exists())
 
+    def test_plan_with_hooks_applies_with_its_own_approval(self):
+        saved = plan(self.root, hooks=("guard",))
+        checked = prepare_approval(self.root, saved)
+        self.assertEqual(checked["hooks"], ["guard"])
+        result = apply_changes(self.root, self.state, saved, checked["approval_id"])
+        self.assertEqual(set(result["created"]), {
+            "CLAUDE.md", ".claude/rules/tests.md", ".claude/settings.json",
+        })
+        self.assertFalse((self.root / ".claude/hooks").exists())
+
     def apply_then_undo(self):
         saved, approval = self.approved_plan()
         apply_changes(self.root, self.state, saved, approval)

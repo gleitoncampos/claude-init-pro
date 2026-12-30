@@ -23,13 +23,15 @@ A fonte é um caminho relativo, opcionalmente seguido de `:` e uma chave declara
 
 ## Plano
 
-O plano inclui `schema_version`, `mode` igual a `dry-run`, `apply_available` igual a `false`, `inventory`, `actions` e `plan_sha256`. Cada ação tem `action` e `path`. A ação `propose_create` exige `diff`. Novas propostas de criação registram `preconditions.exists: false` e `result_sha256`, o SHA-256 dos bytes UTF-8 propostos. A validação confere a consistência do hash com o diff. Planos anteriores da preview v1 continuam legíveis. Essas precondições registram expectativas do plano e não autorizam escrita. As ações `review`, `skip` e `deferred` exigem `reason`.
+O plano inclui `schema_version`, `mode` igual a `dry-run`, `apply_available` igual a `false`, `inventory`, `actions` e `plan_sha256`, além do campo opcional `hooks_requested`. Cada ação tem `action` e `path`. A ação `propose_create` exige `diff`. Novas propostas de criação registram `preconditions.exists: false` e `result_sha256`, o SHA-256 dos bytes UTF-8 propostos. A validação confere a consistência do hash com o diff. Planos anteriores da preview v1 continuam legíveis. Essas precondições registram expectativas do plano e não autorizam escrita. As ações `review`, `skip` e `deferred` exigem `reason`.
 
 ```json
 {"action":"review","path":"CLAUDE.md","reason":"Existing instructions, ignore configuration or conflicts require manual review; no overwrite proposed."}
 ```
 
 O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena chaves, preserva a ordem das listas, elimina espaços de formatação e mantém Unicode sem escapes desnecessários. A saída da CLI é formatada para leitura. Cópias do projeto com as mesmas evidências e ações produzem o mesmo hash mesmo em diretórios absolutos diferentes.
+
+`hooks_requested` lista os hooks opt-in escolhidos, em ordem alfabética, sem repetição e dentro de `format` e `guard`. Ausente equivale a `[]`. O campo só entra no plano quando há escolha, então planos sem hooks mantêm o mesmo hash. Escolha com `python3 skills/init/scripts/plan.py --root <alvo> --hooks guard,format`. Por enquanto o apply não grava arquivos nem registros de hook.
 
 ## Propostas para arquivos existentes
 
@@ -59,7 +61,7 @@ O estado Git é `not_repository`, `unsupported`, `changes_detected` ou `unknown`
 
 ## Pré-checagem do apply
 
-A pré-checagem da #11 pode ser executada contra um plano salvo. Ela replaneja o alvo, recusa alterações desde a revisão e verifica a identidade do diretório. O identificador de aprovação vincula o caminho absoluto, dispositivo, inode, hash do plano, precondições e lista vazia de hooks. Duas cópias com o mesmo hash de plano têm identificadores de aprovação distintos. O formato é `<nonce>.<digest>`: `nonce` tem 32 hex sorteados por `secrets.token_hex(16)` a cada pré-checagem, e `digest` é o SHA-256 do JSON canônico do vínculo acrescido de `nonce`. Cada pré-checagem sem `--approval` gera um identificador novo. Com `--approval`, o nonce é lido do token e o digest é recalculado sobre o vínculo atual e comparado com `hmac.compare_digest`; um token malformado ou adulterado recebe o mesmo erro de aprovação.
+A pré-checagem da #11 pode ser executada contra um plano salvo. Ela replaneja o alvo, recusa alterações desde a revisão e verifica a identidade do diretório. O identificador de aprovação vincula o caminho absoluto, dispositivo, inode, hash do plano, precondições e a lista de hooks escolhidos. A pré-checagem replaneja com o `hooks_requested` do plano salvo; trocar a escolha exige nova aprovação. Duas cópias com o mesmo hash de plano têm identificadores de aprovação distintos. O formato é `<nonce>.<digest>`: `nonce` tem 32 hex sorteados por `secrets.token_hex(16)` a cada pré-checagem, e `digest` é o SHA-256 do JSON canônico do vínculo acrescido de `nonce`. Cada pré-checagem sem `--approval` gera um identificador novo. Com `--approval`, o nonce é lido do token e o digest é recalculado sobre o vínculo atual e comparado com `hmac.compare_digest`; um token malformado ou adulterado recebe o mesmo erro de aprovação.
 
 ```sh
 python3 skills/init/scripts/apply_preflight.py --root /caminho/do/projeto --plan-file /tmp/init-plan.json

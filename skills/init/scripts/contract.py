@@ -6,6 +6,7 @@ import json
 import re
 
 SCHEMA_VERSION = 1
+HOOKS = ("format", "guard")
 PATH_PART = re.compile(r"[A-Za-z0-9_.-]+\Z")
 SELECTOR = re.compile(r"(?:[A-Za-z0-9_-]+|@[A-Za-z0-9_-]+/[A-Za-z0-9_-]+)(?:\.(?:[A-Za-z0-9_-]+|@[A-Za-z0-9_-]+/[A-Za-z0-9_-]+))*\Z")
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -154,7 +155,13 @@ def _validate_modify(action, label):
 
 
 def _validate_plan_payload(payload: dict) -> None:
-    _fields(payload, {"schema_version", "mode", "apply_available", "inventory", "actions"}, "plan")
+    keys = {"schema_version", "mode", "apply_available", "inventory", "actions"}
+    if type(payload) is dict and "hooks_requested" in payload:
+        keys.add("hooks_requested")
+        hooks = _array(payload["hooks_requested"], "hooks_requested")
+        if hooks != [hook for hook in HOOKS if hook in hooks]:
+            raise ValueError(f"hooks_requested: expected a sorted, unique subset of {', '.join(HOOKS)}")
+    _fields(payload, keys, "plan")
     _version(payload)
     if payload["mode"] != "dry-run" or payload["apply_available"] is not False:
         raise ValueError("plan: version 1 supports read-only plans only")
