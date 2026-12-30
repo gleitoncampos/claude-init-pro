@@ -17,6 +17,13 @@ END = "<!-- init-pro:end -->"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 RAW_HTML = re.compile(r"^ {0,3}<(pre|script|style|textarea)(?:[\s>]|$)", re.IGNORECASE)
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+UNRESTRICTED_BASH = re.compile(r"Bash(\(\s*:?\s*\*?\s*\))?")
+BROAD_PERMISSIONS = ("Existing settings grant broad permissions (bypassPermissions, unrestricted Bash "
+                     "or an allow rule the proposal would ask or deny); review them locally.")
+
+
+class BroadPermissions(ValueError):
+    pass
 
 
 @contextmanager
@@ -122,6 +129,10 @@ def merge_settings(original, generated):
         if not isinstance(rules, list) or any(not isinstance(rule, str) for rule in rules):
             raise ValueError("Existing permissions must contain string lists")
     policy = json.loads(generated)["permissions"]
+    if permissions.get("defaultMode") == "bypassPermissions" or any(
+            UNRESTRICTED_BASH.fullmatch(rule.strip()) or rule in policy["ask"] + policy["deny"]
+            for rule in permissions.get("allow", [])):
+        raise BroadPermissions(BROAD_PERMISSIONS)
     additions = {}
     for key in ("ask", "deny"):
         current = permissions.get(key, [])
@@ -139,6 +150,8 @@ def plan_merge(root, path, strategy, generated, results=None):
         original = read_editable(root, path)
         transform = {"managed_discovery": merge_discovery, "add_policy_rules": merge_settings}[strategy]
         result, preview = transform(original, generated)
+    except BroadPermissions:
+        return {"action": "review", "path": path, "reason": BROAD_PERMISSIONS}
     except (OSError, ValueError, RecursionError):
         return {"action": "review", "path": path,
                 "reason": "The existing file could not be safely merged. Review it locally."}

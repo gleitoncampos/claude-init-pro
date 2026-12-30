@@ -17,3 +17,6 @@
 - O `approval_id` passa a ser `<nonce>.<digest>`, novo a cada preflight e consumido pelo apply: reaplicar exige nova aprovação.
 - Hook PostToolUse de formatação opt-in (`--hooks format`): roda o único formatter local declarado (prettier, biome ou ruff) no arquivo editado, sem shell, com timeout de 20 s e sem desfazer a edição em caso de falha.
 - Licença MIT.
+- Inventário recursivo `detect.py --filesystem`: não segue symlinks, só registra a presença de sensíveis, respeita regras de ignore e lê o índice Git isolado, recusando entradas com `..`.
+- Templates de `CLAUDE.md` (até 200 linhas, sem timestamp) e da rule de testes com `paths`, gerados só com evidência.
+- Proposta de `.claude/settings.json` novo com `allow` vazio e regras fixas de `ask` e `deny`; settings existente com `bypassPermissions`, Bash irrestrito em `allow` ou `allow` que colide com a proposta vira revisão manual.

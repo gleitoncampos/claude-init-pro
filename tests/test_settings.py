@@ -124,3 +124,25 @@ class SettingsTests(unittest.TestCase):
         by_path = {action["path"]: action["action"] for action in actions}
         self.assertEqual(by_path[".claude/settings.json"], "review")
         self.assertNotEqual(by_path[".claude/hooks/guard.py"], "propose_create")
+
+    def test_existing_broad_permissions_are_flagged(self):
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+        (self.root / ".claude").mkdir()
+        settings = self.root / ".claude/settings.json"
+        broad = (
+            {"defaultMode": "bypassPermissions"},
+            {"allow": ["Bash"]},
+            {"allow": ["Bash(*)"]},
+            {"allow": ["Bash(:*)"]},
+            {"allow": ["Bash(git push *)"]},
+            {"allow": ["Bash(rm -rf *)"]},
+        )
+        for permissions in broad:
+            with self.subTest(permissions=permissions):
+                settings.write_text(json.dumps({"permissions": permissions}))
+                [action] = self.settings_actions()
+                self.assertEqual(action["action"], "review")
+                self.assertIn("broad permissions", action["reason"])
+                self.assertEqual(json.loads(settings.read_text()), {"permissions": permissions})
+        settings.write_text(json.dumps({"permissions": {"allow": ["Bash(npm test)"], "defaultMode": "default"}}))
+        self.assertEqual(self.settings_actions()[0]["action"], "propose_modify")
