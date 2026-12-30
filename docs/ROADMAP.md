@@ -2,12 +2,12 @@
 
 Fonte de verdade técnica: [SPECIFICATION.md](SPECIFICATION.md), especialmente §§ 2–7. A preview não equivale ao MVP.
 
-## Estado atual — 0.1.0-dev
+## Estado atual — 0.1.0
 
 - [x] Estrutura inicial do plugin, marketplace preliminar, detector e planner somente leitura.
 - [x] Fixtures e 11 testes unitários locais aprovados no bootstrap.
 - [x] Workflow de CI configurado para Python 3.11, 3.12 e 3.13.
-- [ ] MVP end-to-end; validação oficial no Claude Code ainda pendente.
+- [x] MVP end-to-end validado em sessão real do Claude Code no Linux; macOS só com testes automáticos no CI.
 
 ## Planejamento por release
 

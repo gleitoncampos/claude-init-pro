@@ -37,7 +37,7 @@ A instalação foi testada com o marketplace a partir de um clone local (`claude
 ## Compatibilidade
 
 - Claude Code: testado no 2.1.358, que é a versão mínima, declarada em `engines.claude-code` no `plugin.json`.
-- Sistema: Linux testado em sessão (Ubuntu 26.04). macOS roda a suíte no CI, mas o plugin não foi testado em sessão do Claude Code. Windows não é suportado.
+- Sistema: Linux testado em sessão real do Claude Code (Ubuntu 26.04.1). macOS só com testes automáticos no CI (suíte e `claude plugin validate --strict`), sem sessão real do Claude Code. Windows não é suportado.
 - Python: 3.11+; o CI cobre 3.11, 3.12 e 3.13.
 
 ## Limites da preview
