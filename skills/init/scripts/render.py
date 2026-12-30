@@ -10,6 +10,9 @@ from settings_policy import hook_entries, node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 GUARD_PATH = ".claude/hooks/guard.py"
+FORMAT_PATH = ".claude/hooks/format.py"
+NO_FORMATTER = "No supported local formatter detected; format hook not proposed."
+MULTIPLE_FORMATTERS = "Multiple supported local formatters detected; format hook not proposed."
 TEST_DIRECTORIES = ("test", "tests")
 TEST_EVIDENCE = {"package.json:scripts.test", "pyproject.toml:tool.pytest.ini_options", "pytest.ini"}
 
@@ -87,7 +90,7 @@ def render_instructions(root, inventory, ignored=(), results=None):
     return actions
 
 
-def render_settings(root, inventory, *, blocked=False, hooks=(), results=None):
+def render_settings(root, inventory, *, blocked=False, hooks=(), formatter=None, results=None):
     path = ".claude/settings.json"
     existing = inventory["existing_configuration"]
     if ".claude/settings.local.json" in existing:
@@ -99,7 +102,7 @@ def render_settings(root, inventory, *, blocked=False, hooks=(), results=None):
                 "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal; "
                           "manual review required."}
     content = node_settings(inventory["facts"])
-    entries = hook_entries(hooks)
+    entries = hook_entries(hooks, formatter)
     if entries:
         if path in existing:
             return {"action": "review", "path": path,
@@ -117,12 +120,11 @@ def render_settings(root, inventory, *, blocked=False, hooks=(), results=None):
             "reason": "No unambiguous Node.js evidence supports a settings proposal."}
 
 
-def render_guard(root, settings, ignored=(), results=None):
-    """Propose the guard script only together with the settings that register it."""
-    path = GUARD_PATH
+def _render_hook(root, settings, path, label, ignored, results):
+    """Propose a hook script only together with the settings that register it."""
     if path in ignored:
         return {"action": "review", "path": path, "reason": "The destination is ignored; review it locally."}
-    content = (TEMPLATES / "hooks/guard.py").read_text(encoding="utf-8")
+    content = (TEMPLATES / "hooks" / path.rsplit("/", 1)[1]).read_text(encoding="utf-8")
     try:
         same = read_editable(root, path) == content.encode("utf-8")
     except FileNotFoundError:
@@ -131,9 +133,21 @@ def render_guard(root, settings, ignored=(), results=None):
         same = False
     if same is not None:
         return {"action": "skip" if same else "review", "path": path,
-                "reason": "The existing guard already matches the proposal." if same
-                else "An existing guard script requires manual review."}
+                "reason": f"The existing {label} already matches the proposal." if same
+                else f"An existing {label} script requires manual review."}
     if settings["action"] != "propose_create":
         return {"action": "deferred", "path": path,
-                "reason": "The guard is created only together with the settings that register it."}
+                "reason": f"The {label} is created only together with the settings that register it."}
     return _create(path, content, results)
+
+
+def render_guard(root, settings, ignored=(), results=None):
+    return _render_hook(root, settings, GUARD_PATH, "guard", ignored, results)
+
+
+def render_format(root, settings, formatters, ignored=(), results=None):
+    """Propose the format hook only for exactly one supported local formatter."""
+    if len(formatters) != 1:
+        return {"action": "deferred", "path": FORMAT_PATH,
+                "reason": MULTIPLE_FORMATTERS if formatters else NO_FORMATTER}
+    return _render_hook(root, settings, FORMAT_PATH, "format hook", ignored, results)

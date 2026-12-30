@@ -44,11 +44,17 @@ With no pending transaction, save and read the plan:
 
 Show the diffs (`diff` for new files, `preview` for modifications), the evidence, the conflicts and the `limitations`, clearly distinguished. The plan itself never writes, so it always says `dry-run` and `apply_available: false`. If AGENTS.md exists, preserve it and surface the conflict.
 
-Ask which hooks the user wants; the default is none. Hooks are not implemented in this version, so say that none is available.
+Ask which hooks the user wants: `guard` (PreToolUse; blocks edits to secrets and Git metadata and destructive shell commands), `format` (PostToolUse; runs the project's single local formatter, prettier, biome or ruff, on edited files), both or none. The default is none.
 
 ## 3. Hooks
 
-Nothing to replan in this version: `plan.py` has no hook option. Do not create or register hooks by any other means.
+With no hook chosen, keep the plan from step 1. Otherwise replan with the chosen hooks, comma-separated, and show the new plan as in step 2, including any `deferred` or `review` hook action and its reason:
+
+```bash
+(umask 077 && python3 "${CLAUDE_PLUGIN_ROOT}"/skills/init/scripts/plan.py --root . --hooks HOOKS > "STATE_DIR/plan.json") && cat "STATE_DIR/plan.json"
+```
+
+Replace `HOOKS` with `guard`, `format` or `guard,format`. Do not create or register hooks by any other means.
 
 ## 4. Preflight
 

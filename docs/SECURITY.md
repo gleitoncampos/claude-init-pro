@@ -18,12 +18,22 @@ A preview não é uma fronteira de segurança. Os testes atuais demonstram compo
 
 Com `--hooks guard` e aprovação, o apply grava `.claude/hooks/guard.py` (modo `0700`) e o registra em `.claude/settings.json` com timeout de 5 s. O script só usa a stdlib, não acessa a rede e não escreve nada. Bloqueia com exit 2 a edição de `.env`, `.env.*` (exceto `.env.example`) e de caminhos com componente `.git`, além de `rm` recursivo e forçado em `/`, `~`, `.` ou `*`, `git push --force`, `git reset --hard` e `git clean -f -d`. Entrada inválida ou comando que o `shlex` não consegue ler também bloqueia.
 
+Antes de achar o nome do comando, o guard descarta atribuições, redirecionamentos (`>/dev/null`, `2>&1`, `>|`), palavras reservadas que podem anteceder um comando (`if`, `then`, `elif`, `else`, `while`, `until`, `do`, `{`, `}`, `!`, `coproc` e `function` com o nome) e os wrappers `sudo`, `doas`, `env` (com `-S` lido como comando), `command`, `exec`, `nice`, `nohup`, `time`, `timeout`, `xargs`, `stdbuf`, `ionice` e `busybox`. Desce em `-c` de `bash`, `sh`, `zsh`, `dash`, `ksh` e `fish`, até três níveis. Aceita abreviação de opção longa do Git (`--har`, `--forc`) e compara caminhos sem diferenciar maiúsculas, porque sistemas de arquivos como o padrão do macOS abrem `.ENV` como `.env`.
+
 O guard complementa o `permissions.deny` e não é fronteira de segurança. Bypasses conhecidos:
 
 - `eval` e substituições que montam o comando em tempo de execução;
 - comando guardado em variável (`CMD="rm -rf /"; $CMD`);
 - script em arquivo executado depois (`bash script.sh`);
 - alias ou função definidos na sessão;
-- interpretadores com código inline, como `python -c`.
+- interpretadores com código inline, como `python -c`;
+- substituição de comando entre crases ou dentro de aspas duplas (`` echo `rm -rf /` ``, `echo "$(rm -rf /)"`) e process substitution (`diff <(rm -rf /) x`), cujo conteúdo não é inspecionado;
+- wrappers fora da lista acima, como `su -c`, `script -c`, `flock`, `watch`, `parallel` ou `find -exec`, e opções de wrapper com argumento que o guard não conhece;
+- refspec forçado no `git push` (`git push origin +main`) e opções globais do Git como `--git-dir`;
+- edição de `.claude/settings.json` ou `.claude/hooks/guard.py`, que o guard não protege: o agente pode desligá-lo.
 
 A leitura é heurística, não um parser completo de bash: heredoc, `$'...'` e outras expansões não são interpretados. Como a remoção de comentários também é heurística, o guard inspeciona o texto sem comentários e o texto cru, com `#` lido como palavra comum, e bloqueia se qualquer das leituras achar comando destrutivo. Na leitura crua, um erro de parse, como o apóstrofo de `# it's`, descarta só o que vem depois dele. Isso reduz, sem eliminar, o risco de perder comando atrás de comentário mal lido, e faz um comentário como `true # ; rm -rf /` também bloquear.
+
+## Formatação PostToolUse opt-in
+
+Com `--hooks format` e aprovação, o apply grava `.claude/hooks/format.py` (modo `0700`) e o registra em `.claude/settings.json` para `Edit|Write|MultiEdit`, com timeout de 30 s. O script só usa a stdlib e não acessa a rede. Ignora arquivo fora de `CLAUDE_PROJECT_DIR`, symlink, inexistente ou de extensão alheia ao formatter. Roda, sem shell e com timeout de 20 s, o binário local do projeto: `node_modules/.bin/prettier`, `node_modules/.bin/biome` ou `.venv/bin/ruff` (ou `ruff` no `PATH`). Esse binário é código do projeto e roda a cada edição, com os privilégios da sessão: aprovar o hook é confiar nele. Falha ou timeout saem com exit 1 e não desfazem a edição; o hook nunca bloqueia.

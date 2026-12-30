@@ -8,7 +8,8 @@ from contract import HOOKS, SCHEMA_VERSION, with_plan_hash
 from detect import detect
 from merge import LOCAL_IGNORE_RULES, plan_ignore_edit
 from project_inventory import plan_ignore_status
-from render import GUARD_PATH, render_guard, render_instructions, render_settings
+from render import FORMAT_PATH, GUARD_PATH, render_format, render_guard, render_instructions, render_settings
+from settings_policy import local_formatters
 
 
 def plan(root: Path, hooks=()) -> dict:
@@ -22,7 +23,8 @@ def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
     existing = set(inventory["existing_configuration"])
     actions = []
     candidates = ("CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md", ".gitignore",
-                  *((GUARD_PATH,) if "guard" in hooks else ()))
+                  *((GUARD_PATH,) if "guard" in hooks else ()),
+                  *((FORMAT_PATH,) if "format" in hooks else ()))
     # The optional Git check is needed only when the target has relevant metadata.
     ignore_metadata = (".git", ".gitignore", ".claude/.gitignore", ".claude/rules/.gitignore")
     ignore_status = plan_ignore_status(root, (*candidates, *LOCAL_IGNORE_RULES)) if any(
@@ -42,14 +44,19 @@ def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
         actions.extend(render_instructions(root, inventory, ignored, results))
         if not actions:
             actions.append({"action": "skip", "path": "CLAUDE.md", "reason": "No stack or script evidence."})
+    formatters = local_formatters(inventory["facts"]) if "format" in hooks else []
+    formatter = formatters[0] if len(formatters) == 1 else None
     settings_path = ".claude/settings.json"
     if settings_path in ignored:
         settings = {"action": "review", "path": settings_path, "reason": "The destination is ignored or ignore rules are unavailable."}
     else:
-        settings = render_settings(root, inventory, blocked=blocked, hooks=hooks, results=results)
+        settings = render_settings(root, inventory, blocked=blocked, hooks=hooks, formatter=formatter,
+                                   results=results)
+    # Hook scripts come before the settings: each exists by the time its registration is published.
     if "guard" in hooks:
-        # Before the settings: the script exists by the time the registration is published.
         actions.append(render_guard(root, settings, ignored, results))
+    if "format" in hooks:
+        actions.append(render_format(root, settings, formatters, ignored, results))
     actions.append(settings)
     if ".gitignore" in existing and any(fact["kind"] == "stack" for fact in inventory["facts"]):
         local_paths = {rule for rule in LOCAL_IGNORE_RULES if not rule.endswith("/")}
@@ -62,7 +69,7 @@ def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
                             "reason": "Ignore rules require manual review."})
         else:
             actions.append(plan_ignore_edit(root, ignored, results))
-    for p in ((".mcp.json",) if "guard" in hooks else (".claude/hooks/", ".mcp.json")):
+    for p in ((".mcp.json",) if hooks else (".claude/hooks/", ".mcp.json")):
         actions.append({"action": "deferred", "path": p, "reason": "Not implemented in the read-only preview."})
     payload = {
         "schema_version": SCHEMA_VERSION,

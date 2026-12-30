@@ -16,7 +16,8 @@ from contract import SHA256
 from detect import GIT_TREE_WARNING
 from node_detection import parse_package
 
-CREATE_PATHS = {"CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md", ".claude/hooks/guard.py"}
+CREATE_PATHS = {"CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md", ".claude/hooks/guard.py",
+                ".claude/hooks/format.py"}
 MODIFY_PATHS = {"CLAUDE.md", ".claude/settings.json", ".gitignore"}
 READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 NEW_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW

@@ -36,9 +36,26 @@ GUARD_ENTRY = {
 }
 
 
-def hook_entries(hooks: Sequence[str]) -> dict:
-    """Return the value of the settings "hooks" key for the requested hooks."""
-    return {"PreToolUse": [GUARD_ENTRY]} if "guard" in hooks else {}
+# Declared formatter_signal value -> argument of the format hook. "format" (a package script) is not one.
+FORMATTERS = {"prettier": "prettier", "@biomejs/biome": "biome", "ruff": "ruff"}
+
+
+def local_formatters(facts) -> list:
+    """Return the distinct format hook arguments supported by the declared formatters."""
+    return sorted({FORMATTERS[fact["value"]] for fact in facts
+                   if fact["kind"] == "formatter_signal" and fact["value"] in FORMATTERS})
+
+
+def hook_entries(hooks: Sequence[str], formatter: str | None = None) -> dict:
+    """Return the value of the settings "hooks" key for the requested hooks.
+
+    The format hook is registered only with exactly one supported formatter."""
+    entries = {"PreToolUse": [GUARD_ENTRY]} if "guard" in hooks else {}
+    if "format" in hooks and formatter in FORMATTERS.values():
+        command = f"python3 \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format.py {formatter}"
+        entries["PostToolUse"] = [{"matcher": "Edit|Write|MultiEdit",
+                                   "hooks": [{"type": "command", "command": command, "timeout": 30}]}]
+    return entries
 
 
 def node_settings(facts):

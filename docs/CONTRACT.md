@@ -31,7 +31,7 @@ O plano inclui `schema_version`, `mode` igual a `dry-run`, `apply_available` igu
 
 O SHA-256 usa os bytes UTF-8 do plano sem `plan_sha256`. O JSON canônico ordena chaves, preserva a ordem das listas, elimina espaços de formatação e mantém Unicode sem escapes desnecessários. A saída da CLI é formatada para leitura. Cópias do projeto com as mesmas evidências e ações produzem o mesmo hash mesmo em diretórios absolutos diferentes.
 
-`hooks_requested` lista os hooks opt-in escolhidos, em ordem alfabética, sem repetição e dentro de `format` e `guard`. Ausente equivale a `[]`. O campo só entra no plano quando há escolha, então planos sem hooks mantêm o mesmo hash. Escolha com `python3 skills/init/scripts/plan.py --root <alvo> --hooks guard,format`. Com `guard`, o apply grava `.claude/hooks/guard.py` e o registro em `.claude/settings.json`; `format` ainda não grava nada.
+`hooks_requested` lista os hooks opt-in escolhidos, em ordem alfabética, sem repetição e dentro de `format` e `guard`. Ausente equivale a `[]`. O campo só entra no plano quando há escolha, então planos sem hooks mantêm o mesmo hash. Escolha com `python3 skills/init/scripts/plan.py --root <alvo> --hooks guard,format`. Com `guard`, o apply grava `.claude/hooks/guard.py` e o registro em `.claude/settings.json`. Com `format`, grava `.claude/hooks/format.py` e o registro `PostToolUse` só quando o inventário declara exatamente um formatter suportado (`prettier`, `@biomejs/biome` ou `ruff`); sem nenhum, a ação fica `deferred` e o settings não ganha `PostToolUse`.
 
 ## Propostas para arquivos existentes
 

@@ -15,4 +15,5 @@
 - Validação pós-apply dos arquivos escritos, com rollback em falha, e relatório com `validated`, `checklist` e `warnings`.
 - Comando `/init-pro:init` expõe preflight, apply após aprovação explícita e recover.
 - O `approval_id` passa a ser `<nonce>.<digest>`, novo a cada preflight e consumido pelo apply: reaplicar exige nova aprovação.
+- Hook PostToolUse de formatação opt-in (`--hooks format`): roda o único formatter local declarado (prettier, biome ou ruff) no arquivo editado, sem shell, com timeout de 20 s e sem desfazer a edição em caso de falha.
 - Licença MIT.
