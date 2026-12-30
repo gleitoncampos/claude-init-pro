@@ -1,0 +1,43 @@
+{
+  "actions": [
+    {
+      "action": "review",
+      "path": "CLAUDE.md",
+      "reason": "Existing instructions require manual review."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/settings.json",
+      "reason": "No unambiguous Node.js evidence supports a settings proposal."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [],
+    "conflicts": [],
+    "existing_configuration": [
+      "CLAUDE.md"
+    ],
+    "facts": [],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "a4dc45357fda6230d6fb0e9b68959aabad6f728c6e38f4521a0e71413aabafd9",
+  "schema_version": 1
+}

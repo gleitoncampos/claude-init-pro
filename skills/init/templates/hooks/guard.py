@@ -5,6 +5,7 @@ Exit 0 allows the call. Exit 2 blocks it with one line on stderr; invalid input 
 
 import json
 import posixpath
+import re
 import shlex
 import sys
 
@@ -24,7 +25,14 @@ PREFIX_POSITIONALS = {"timeout": 1}
 # Reserved words that may come before a simple command; "{", "}" and "!" included.
 RESERVED = {"if", "then", "elif", "else", "while", "until", "do", "{", "}", "!", "coproc"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
-RM_TARGETS = {"/", "~", ".", "*", "/*", "~/*", "./*"}
+# rm targets made only of these parts reach /, ~, . or a parent; a bracket expression counts as "*".
+RM_ROOTS = {"", "~", ".", ".."}
+GLOB_CLASS = re.compile(r"\[[^]]*\]")
+# Brace expansion with commas, as in "{~,x}"; past the limit the rm is blocked unread.
+BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
+MAX_BRACE_WORDS = 64
+# Words a shell expands to the home or current directory before rm sees them.
+RM_ALIASES = {"$HOME": "~", "${HOME}": "~", "~+": ".", "$PWD": ".", "${PWD}": "."}
 GIT_OPTION_ARGUMENTS = {"-C", "-c"}
 MAX_DEPTH = 3
 
@@ -183,13 +191,48 @@ def short_flags(arguments):
     return flags
 
 
+def rm_target(argument):
+    """Reduce an rm operand before broad_target: "${HOME}/" is "~", ".//**" is "*"."""
+    head, slash, tail = argument.partition("/")
+    argument = RM_ALIASES.get(head, head) + slash + tail
+    while "//" in argument or "**" in argument:
+        argument = argument.replace("//", "/").replace("**", "*")
+    return posixpath.normpath(argument) if argument else argument
+
+
 def check_rm(arguments):
     flags = short_flags(arguments)
-    recursive = bool(flags & {"r", "R"}) or "--recursive" in arguments
-    force = "f" in flags or "--force" in arguments
-    targets = {argument.rstrip("/") or "/" for argument in arguments if not argument.startswith("-")}
-    if recursive and force and targets & RM_TARGETS:
-        raise Blocked("recursive forced removal of /, ~, . or * is not allowed")
+    # GNU rm accepts any unambiguous prefix of a long option, such as --rec and --forc.
+    recursive = bool(flags & {"r", "R"}) or any(long_option(argument, "--recursive") for argument in arguments)
+    force = "f" in flags or any(long_option(argument, "--force") for argument in arguments)
+    targets = [rm_target(word) for argument in arguments if not argument.startswith("-")
+               for word in expand_braces(argument)]
+    if recursive and force and any(broad_target(target) for target in targets):
+        raise Blocked("recursive forced removal of /, ~, ., .. or a bare glob in them is not allowed")
+
+
+def expand_braces(word):
+    words, done = [word], []
+    while words:
+        current = words.pop()
+        match = BRACE.search(current)
+        if not match:
+            done.append(current)
+        else:
+            words.extend(current[:match.start()] + choice + current[match.end():]
+                         for choice in match.group(1).split(","))
+        if len(words) + len(done) > MAX_BRACE_WORDS:
+            raise Blocked("too many brace alternatives in an rm target")
+    return done
+
+
+def broad_target(target):
+    """True when every part is /, ~, . or .., or a glob with no literal name: "~/../..", "?*", "/*/*"."""
+    return all(part in RM_ROOTS or bare_glob(GLOB_CLASS.sub("*", part)) for part in target.split("/"))
+
+
+def bare_glob(part):
+    return set(part) <= set("*?.") and bool(set(part) & set("*?"))
 
 
 def long_option(argument, option):
@@ -214,6 +257,26 @@ def check_git(arguments):
             raise Blocked("git clean -f -d is not allowed")
 
 
+def shell_scripts(name, arguments):
+    """Scripts given to a shell: -c, and for fish every -c, -C, --command and --init-command."""
+    fish, scripts = name == "fish", []
+    for index, argument in enumerate(arguments):
+        option, equals, value = argument.partition("=")
+        following = next(iter(arguments[index + 1:]), None)
+        if long_option(option, "--command") or (fish and long_option(option, "--init-command")):
+            scripts.append(value if equals else following)
+        elif argument.startswith("-") and not argument.startswith("--") and (
+                "c" in argument or (fish and "C" in argument)):
+            # bash -c takes the first operand; fish -c and -C take the next word.
+            scripts.append(following if fish else next(
+                (item for item in arguments[index + 1:] if not item.startswith("-")), None))
+        else:
+            continue
+        if not fish:
+            break
+    return [script for script in scripts if script is not None]
+
+
 def check_command(command, depth=0):
     if depth > MAX_DEPTH:
         raise Blocked("shell nesting is too deep to inspect")
@@ -224,12 +287,8 @@ def check_command(command, depth=0):
             continue
         name, arguments = posixpath.basename(words[0]), words[1:]
         if name in SHELLS:
-            for index, argument in enumerate(arguments):
-                if argument.startswith("-") and not argument.startswith("--") and "c" in argument:
-                    script = next((item for item in arguments[index + 1:] if not item.startswith("-")), None)
-                    if script is not None:
-                        check_command(script, depth + 1)
-                    break
+            for script in shell_scripts(name, arguments):
+                check_command(script, depth + 1)
         elif name == "rm":
             check_rm(arguments)
         elif name == "git":

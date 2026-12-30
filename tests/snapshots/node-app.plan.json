@@ -1,0 +1,84 @@
+{
+  "actions": [
+    {
+      "action": "propose_create",
+      "diff": "--- /dev/null\n+++ CLAUDE.md\n@@ -0,0 +1,11 @@\n+# Project instructions\n+\n+<!-- init-pro:begin discovery -->\n+## Declared stack\n+- Node.js (source: `package.json`)\n+\n+## Declared project scripts\n+- `pnpm run build` (source: `package.json:scripts.build`; review before running)\n+- `pnpm run test` (source: `package.json:scripts.test`; review before running)\n+- `pnpm run lint` (source: `package.json:scripts.lint`; review before running)\n+<!-- init-pro:end -->\n",
+      "path": "CLAUDE.md",
+      "preconditions": {
+        "exists": false
+      },
+      "result_sha256": "daf3f74137db88819144c2a41c423fe2f639ba036bd9ae70b4a479461e153b84"
+    },
+    {
+      "action": "propose_create",
+      "diff": "--- /dev/null\n+++ .claude/settings.json\n@@ -0,0 +1,27 @@\n+{\n+  \"permissions\": {\n+    \"allow\": [],\n+    \"ask\": [\n+      \"Bash(git push *)\",\n+      \"Bash(pnpm add *)\"\n+    ],\n+    \"deny\": [\n+      \"Read(./.env)\",\n+      \"Read(./.env.*)\",\n+      \"Edit(./.env)\",\n+      \"Edit(./.env.*)\",\n+      \"Bash(rm -rf *)\",\n+      \"Bash(rm -fr *)\",\n+      \"Bash(rm -r -f *)\",\n+      \"Bash(rm -f -r *)\",\n+      \"Bash(git push --force *)\",\n+      \"Bash(git push -f *)\",\n+      \"Bash(git push --force-with-lease*)\",\n+      \"Bash(git push * --force*)\",\n+      \"Bash(git push * -f)\",\n+      \"Bash(git push * -f *)\",\n+      \"Bash(git push * +*)\",\n+      \"Bash(git reset --hard *)\"\n+    ]\n+  }\n+}\n",
+      "path": ".claude/settings.json",
+      "preconditions": {
+        "exists": false
+      },
+      "result_sha256": "4d110a0c5e7f83c7c61ac44284429ddd89cc81e93cbc7cab3cd206b71639fb58"
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [
+      {
+        "command": "pnpm run build",
+        "evidence": "package.json:scripts.build",
+        "execution_review_required": true
+      },
+      {
+        "command": "pnpm run test",
+        "evidence": "package.json:scripts.test",
+        "execution_review_required": true
+      },
+      {
+        "command": "pnpm run lint",
+        "evidence": "package.json:scripts.lint",
+        "execution_review_required": true
+      }
+    ],
+    "conflicts": [],
+    "existing_configuration": [],
+    "facts": [
+      {
+        "confidence": "declared",
+        "evidence": "pnpm-lock.yaml",
+        "kind": "package_manager_signal",
+        "value": "pnpm"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "package.json",
+        "kind": "stack",
+        "value": "Node.js"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "package.json:packageManager",
+        "kind": "package_manager_signal",
+        "value": "pnpm"
+      }
+    ],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "9b8658d6e59e993ef17fbccdccf3bfc0148de8bec05081b59e6b5d6e3b013bee",
+  "schema_version": 1
+}

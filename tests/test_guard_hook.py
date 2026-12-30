@@ -109,6 +109,35 @@ class GuardScriptTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_blocked("Bash", {"command": command})
 
+    def test_guard_blocks_abbreviated_rm_options_and_equivalent_targets(self):
+        for command in ("rm --rec --forc /", "rm --recursive --forc /", "rm --recur --force ~",
+                        "rm -r --f .", "rm -rf $HOME", "rm -rf \"$HOME\"", "rm -rf ${HOME}/", "rm -rf $HOME/*",
+                        "rm -rf ~+", "rm -rf $PWD", "rm -rf **", "rm -rf .//*", "rm -rf //", "rm -rf .*",
+                        "rm -rf ~/.*", "fish --command 'rm -rf /'", "fish --command='git reset --hard'"):
+            with self.subTest(command=command):
+                self.assert_blocked("Bash", {"command": command})
+        for command in ("rm -rf $HOME/build", "rm -rf ./build", "rm -rf .cache", "rm --recursive build",
+                        "fish --command 'git status'"):
+            with self.subTest(command=command):
+                result = run_guard({"tool_name": "Bash", "tool_input": {"command": command}})
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_guard_blocks_fish_init_command_parent_targets_and_bare_globs(self):
+        for command in ("fish -C 'rm -rf /'", "fish --init-command 'git reset --hard'",
+                        "fish --init-command='rm -rf /'", "fish -c 'echo' -C 'rm -rf /'", "fish -iC 'rm -rf ~'",
+                        "rm -rf ..", "rm -rf ./..", "rm -rf ../*", "rm -rf ~/../..", "rm -rf $HOME/../..",
+                        "rm -rf /tmp/..", "rm -rf ?*", "rm -rf [!.]*", "rm -rf {*,.*}", "rm -rf .??*",
+                        "rm -rf ~/[a-z]*", "rm -rf ../.*", "rm -rf ~/build/..",
+                        "rm -rf {~,x}", "rm -rf {x,~/*}", "rm -rf {.,x}/*", "rm -rf /*/*", "rm -rf ~/*/*",
+                        "rm -rf ./*/*", "rm -rf " + "{a,b}" * 7):
+            with self.subTest(command=command):
+                self.assert_blocked("Bash", {"command": command})
+        for command in ("rm -rf ../build", "rm -rf *.log", "rm -rf build/*",
+                        "rm -rf /tmp/x", "rm -rf {build,dist}", "rm -rf build/*/*", "rm -rf {a..z}*", "bash -C -c 'echo ok'", "fish -C 'set x 1' -c 'git status'"):
+            with self.subTest(command=command):
+                result = run_guard({"tool_name": "Bash", "tool_input": {"command": command}})
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_guard_paths_ignore_case(self):
         for path in (".ENV", "/p/.Env.local", ".GIT/config", "sub/.Git/HEAD"):
             with self.subTest(path=path):

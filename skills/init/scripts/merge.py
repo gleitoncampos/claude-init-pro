@@ -17,6 +17,109 @@ END = "<!-- init-pro:end -->"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 RAW_HTML = re.compile(r"^ {0,3}<(pre|script|style|textarea)(?:[\s>]|$)", re.IGNORECASE)
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
+BASH_RULE = re.compile(r"Bash(?:\((.*)\))?", re.DOTALL)
+# Commands that run their arguments as a command: a wildcard anywhere after them allows any command.
+COMMAND_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "busybox", "env", "sudo",
+                   "doas", "su", "xargs", "eval", "exec", "command", "builtin", "nohup", "nice", "ionice",
+                   "stdbuf", "timeout", "time", "chroot", "setsid", "flock", "watch", "find"}
+# Interpreters and tools that run code or reach the deny list from options alone: "python -c *",
+# "npx *", "git -c *" (aliases and core.pager run commands), "rm -Rf *". A version suffix is ignored.
+OPTION_RUNNERS = {"python", "pypy", "node", "nodejs", "deno", "bun", "php", "perl", "ruby", "lua", "luajit",
+                  "Rscript", "osascript", "npx", "pnpx", "bunx", "uvx", "git", "rm"}
+# Subcommands, anywhere before the wildcard, that run another command or a package fetched on demand.
+SUBCOMMAND_RUNNERS = {"npm": {"exec", "x"}, "pnpm": {"exec", "dlx"}, "yarn": {"exec", "dlx"}, "bun": {"x"},
+                      "uv": {"run", "tool"}, "poetry": {"run"}, "pipx": {"run"}, "pdm": {"run"},
+                      "hatch": {"run"}, "docker": {"run", "exec"}, "podman": {"run", "exec"},
+                      "kubectl": {"exec"}}
+# Words that only group subcommands, as in "docker compose run".
+SUBCOMMAND_GROUPS = {"compose"}
+CONTAINER_RUNNERS = {"docker", "podman", "kubectl"}
+# Git options taking a separate value; dropped with the other global options so "git -C . push" reads
+# as "git push".
+GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+BROAD_PERMISSIONS = ("Existing settings grant broad permissions (bypassPermissions, unrestricted Bash "
+                     "or an allow rule the proposal would ask or deny); review them locally.")
+
+
+class BroadPermissions(ValueError):
+    pass
+
+
+def _bash_pattern(rule):
+    match = BASH_RULE.fullmatch(rule.strip())
+    if not match:
+        return None
+    pattern = (match.group(1) or "").strip()
+    pattern = pattern[:-2] + " *" if pattern.endswith(":*") else pattern
+    words = pattern.split()
+    if words[:1] != ["git"]:
+        return pattern
+    rest = words[1:]
+    # A wildcard ends the options: "git -c *" keeps its "*".
+    while len(rest) > 1 and rest[0].startswith("-") and "*" not in rest[0]:
+        if rest[0] in GIT_VALUE_OPTIONS:
+            if "*" in rest[1]:
+                break
+            rest = rest[1:]
+        rest = rest[1:]
+    return " ".join(["git", *rest])
+
+
+def _runs_anything(pattern):
+    """True when the wildcard can stand for a whole command line (see docs/CONTRACT.md)."""
+    if not pattern.strip("*: "):
+        return True
+    if "*" not in pattern:
+        return False
+    head = pattern.split("*", 1)[0]
+    return _command_open(head.split(), glued=not head[-1:].isspace())
+
+
+def _command_open(words, glued):
+    """True when the words before the wildcard leave the command to it."""
+    while words and ASSIGNMENT.match(words[0]):
+        words = words[1:]
+    if not words or (len(words) == 1 and glued):
+        # The wildcard is the program or part of its name, as in "FOO=1 *" or "py*".
+        return True
+    program, rest = PurePosixPath(words[0]).name, words[1:]
+    if program in COMMAND_RUNNERS:
+        return True
+    if program in SUBCOMMAND_RUNNERS:
+        runner = next((index for index, word in enumerate(rest) if word in SUBCOMMAND_RUNNERS[program]), None)
+        if runner is None:
+            # The subcommand itself is open: "npm:*", "npm --prefix . *", "docker compose *".
+            return any(not left or (glued and len(left) == 1)
+                       for left in _skip_options(rest, SUBCOMMAND_GROUPS))
+        for after in _skip_options(rest[runner + 1:], ()):
+            # docker and kubectl run in a container or pod named first: "docker exec app *".
+            commands = _skip_options(after[1:], ()) if program in CONTAINER_RUNNERS else [after]
+            if any(_command_open(command, glued) for command in commands):
+                return True
+        return False
+    # Only options between an interpreter and the wildcard: "python3.12 *", "bash -c*", "git -c *".
+    return (re.sub(r"[\d.]+$", "", program) in OPTION_RUNNERS
+            and all(word.startswith("-") for word in rest))
+
+
+def _skip_options(words, groups):
+    """Every remainder after leading options and group words, reading an option without "=" with and without a value."""
+    if not words or not (words[0].startswith("-") or words[0] in groups):
+        return [words]
+    takes_value = words[0].startswith("-") and "=" not in words[0] and words[0] != "--" and words[1:2]
+    return _skip_options(words[1:], groups) + (_skip_options(words[2:], groups) if takes_value else [])
+
+
+def _broad_allow(rule, proposed):
+    """True when a Bash allow rule is unrestricted or covers a rule the proposal asks or denies."""
+    pattern = _bash_pattern(rule)
+    if pattern is None:
+        return False
+    if _runs_anything(pattern):
+        return True
+    covers = re.compile(".*".join(map(re.escape, pattern.split("*"))), re.DOTALL)
+    return any(covers.fullmatch(target) for target in map(_bash_pattern, proposed) if target is not None)
 
 
 @contextmanager
@@ -122,6 +225,9 @@ def merge_settings(original, generated):
         if not isinstance(rules, list) or any(not isinstance(rule, str) for rule in rules):
             raise ValueError("Existing permissions must contain string lists")
     policy = json.loads(generated)["permissions"]
+    if permissions.get("defaultMode") == "bypassPermissions" or any(
+            _broad_allow(rule, policy["ask"] + policy["deny"]) for rule in permissions.get("allow", [])):
+        raise BroadPermissions(BROAD_PERMISSIONS)
     additions = {}
     for key in ("ask", "deny"):
         current = permissions.get(key, [])
@@ -139,6 +245,8 @@ def plan_merge(root, path, strategy, generated, results=None):
         original = read_editable(root, path)
         transform = {"managed_discovery": merge_discovery, "add_policy_rules": merge_settings}[strategy]
         result, preview = transform(original, generated)
+    except BroadPermissions:
+        return {"action": "review", "path": path, "reason": BROAD_PERMISSIONS}
     except (OSError, ValueError, RecursionError):
         return {"action": "review", "path": path,
                 "reason": "The existing file could not be safely merged. Review it locally."}

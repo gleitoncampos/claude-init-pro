@@ -124,3 +124,105 @@ class SettingsTests(unittest.TestCase):
         by_path = {action["path"]: action["action"] for action in actions}
         self.assertEqual(by_path[".claude/settings.json"], "review")
         self.assertNotEqual(by_path[".claude/hooks/guard.py"], "propose_create")
+
+    def test_existing_broad_permissions_are_flagged(self):
+        (self.root / "package.json").write_text('{"packageManager":"npm@10.2.0"}')
+        (self.root / ".claude").mkdir()
+        settings = self.root / ".claude/settings.json"
+        broad = (
+            {"defaultMode": "bypassPermissions"},
+            {"allow": ["Bash"]},
+            {"allow": ["Bash(*)"]},
+            {"allow": ["Bash(:*)"]},
+            {"allow": ["Bash(git push *)"]},
+            {"allow": ["Bash(rm -rf *)"]},
+            {"allow": ["Bash(**)"]},
+            {"allow": ["Bash(bash *)"]},
+            {"allow": ["Bash(sh -c *)"]},
+            {"allow": ["Bash(env *)"]},
+            {"allow": ["Bash(sudo:*)"]},
+            {"allow": ["Bash(rm -rf:*)"]},
+            {"allow": ["Bash(git push*)"]},
+            {"allow": ["Bash(/bin/bash *)"]},
+            {"allow": ["Bash(/usr/bin/env *)"]},
+            {"allow": ["Bash(FOO=1 *)"]},
+            {"allow": ["Bash(env FOO=1 *)"]},
+            {"allow": ["Bash(bash -c*)"]},
+            {"allow": ["Bash(zsh -c *)"]},
+            {"allow": ["Bash(stdbuf -o0 *)"]},
+            {"allow": ["Bash(ionice *)"]},
+            {"allow": ["Bash(busybox *)"]},
+            {"allow": ["Bash(python3.12 *)"]},
+            {"allow": ["Bash(deno *)"]},
+            {"allow": ["Bash(php *)"]},
+            {"allow": ["Bash(npx *)"]},
+            {"allow": ["Bash(pwsh *)"]},
+            {"allow": ["Bash(timeout 5 *)"]},
+            {"allow": ["Bash(sudo -u root *)"]},
+            {"allow": ["Bash(find *)"]},
+            {"allow": ["Bash(git -c *)"]},
+            {"allow": ["Bash(rm -Rf *)"]},
+            {"allow": ["Bash(git -C . push *)"]},
+            {"allow": ["Bash(git --no-pager push *)"]},
+            {"allow": ["Bash(npm exec *)"]},
+            {"allow": ["Bash(uv run *)"]},
+            {"allow": ["Bash(py*)"]},
+            {"allow": ["Bash(LC_ALL=C sudo make *)"]},
+            {"allow": ["Bash(uv --quiet run *)"]},
+            {"allow": ["Bash(npm --prefix . exec *)"]},
+            {"allow": ["Bash(kubectl -n prod exec *)"]},
+            {"allow": ["Bash(docker --context x run *)"]},
+            {"allow": ["Bash(docker compose run *)"]},
+            {"allow": ["Bash(docker compose exec *)"]},
+            {"allow": ["Bash(git -C. push *)"]},
+            {"allow": ["Bash(git --git-dir .git push *)"]},
+            {"allow": ["Bash(/usr/bin/timeout 5 *)"]},
+            {"allow": ["Bash(npm:*)"]},
+            {"allow": ["Bash(pnpm:*)"]},
+            {"allow": ["Bash(yarn:*)"]},
+            {"allow": ["Bash(uv:*)"]},
+            {"allow": ["Bash(docker:*)"]},
+            {"allow": ["Bash(podman *)"]},
+            {"allow": ["Bash(kubectl:*)"]},
+            {"allow": ["Bash(poetry *)"]},
+            {"allow": ["Bash(npm --silent *)"]},
+            {"allow": ["Bash(docker compose *)"]},
+            {"allow": ["Bash(npm --prefix . *)"]},
+            {"allow": ["Bash(npm ex*)"]},
+            {"allow": ["Bash(docker exec app *)"]},
+            {"allow": ["Bash(kubectl exec pod -- *)"]},
+            {"allow": ["Bash(uv run python *)"]},
+            {"allow": ["Bash(uv run --with x *)"]},
+            {"allow": ["Bash(npm --silent --prefix . *)"]},
+            {"allow": ["Bash(docker exec -it app uv run *)"]},
+            {"allow": ["Bash(docker compose exec -T app uv run *)"]},
+            {"allow": ["Bash(kubectl -n prod exec -it api uv run *)"]},
+            {"allow": ["Bash(docker exec -it app pnpm dlx *)"]},
+            {"allow": ["Bash(docker exec --privileged app timeout 5 *)"]},
+            {"allow": ["Bash(docker run --rm img timeout 30 *)"]},
+            {"allow": ["Bash(kubectl exec api -c app -- bash *)"]},
+        )
+        for permissions in broad:
+            with self.subTest(permissions=permissions):
+                settings.write_text(json.dumps({"permissions": permissions}))
+                [action] = self.settings_actions()
+                self.assertEqual(action["action"], "review")
+                self.assertIn("broad permissions", action["reason"])
+                self.assertEqual(json.loads(settings.read_text()), {"permissions": permissions})
+        for allow in (["Bash(npm test)"], ["Bash(npm run test:*)"], ["Bash(python -m pytest *)"],
+                      ["Bash(git status)"], ["Bash(git log *)"], ["Bash(npm run build *)"],
+                      ["Bash(bash --version)"], ["Bash(sh -c)"], ["Bash(git --version)"], ["Read(./src/**)"],
+                      ["Bash(ls:*)"], ["Bash(cat *)"], ["Bash(grep *)"], ["Bash(rg *)"], ["Bash(pytest *)"],
+                      ["Bash(eslint *)"], ["Bash(prettier --write *)"], ["Bash(mkdir -p *)"], ["Bash(tree *)"],
+                      ["Bash(./scripts/test.sh *)"],
+                      ["Bash(pnpm exec vitest:*)"],
+                      ["Bash(uv run pytest:*)"],
+                      ["Bash(docker compose exec app npm test:*)"],
+                      ["Bash(npm --prefix . test *)"],
+                      ["Bash(docker compose up *)"],
+                      ["Bash(uv run --with x pytest *)"],
+                      ["Bash(uv run --with=x pytest *)"],
+                      ["Bash(kubectl exec pod -- pytest *)"]):
+            with self.subTest(allow=allow):
+                settings.write_text(json.dumps({"permissions": {"allow": allow, "defaultMode": "default"}}))
+                self.assertEqual(self.settings_actions()[0]["action"], "propose_modify")

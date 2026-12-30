@@ -1,0 +1,64 @@
+{
+  "actions": [
+    {
+      "action": "propose_create",
+      "diff": "--- /dev/null\n+++ CLAUDE.md\n@@ -0,0 +1,9 @@\n+# Project instructions\n+\n+<!-- init-pro:begin discovery -->\n+## Declared stack\n+- Python (source: `requirements.txt`)\n+\n+## Declared project scripts\n+- `pytest` (source: `pytest.ini`; review before running)\n+<!-- init-pro:end -->\n",
+      "path": "CLAUDE.md",
+      "preconditions": {
+        "exists": false
+      },
+      "result_sha256": "faeae4b9524cd891832c7d559f0f793ae7de7a17133c134626899a44dc915523"
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/settings.json",
+      "reason": "No unambiguous Node.js evidence supports a settings proposal."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [
+      {
+        "command": "pytest",
+        "evidence": "pytest.ini",
+        "execution_review_required": true
+      }
+    ],
+    "conflicts": [],
+    "existing_configuration": [],
+    "facts": [
+      {
+        "confidence": "declared",
+        "evidence": "requirements.txt",
+        "kind": "stack",
+        "value": "Python"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "requirements.txt",
+        "kind": "package_manager_signal",
+        "value": "pip"
+      }
+    ],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "b8990b8456c75e9ab8fa6433b3f22ea1c33ac1aee69990e8adbc74e9f3984df4",
+  "schema_version": 1
+}

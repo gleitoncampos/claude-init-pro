@@ -1,0 +1,50 @@
+{
+  "actions": [
+    {
+      "action": "review",
+      "path": "CLAUDE.md",
+      "reason": "Existing instructions, ignore configuration or conflicts require manual review; no overwrite proposed."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/settings.json",
+      "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal; manual review required."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [],
+    "conflicts": [
+      "pyproject.toml is invalid, unreadable or exceeds the read limit."
+    ],
+    "existing_configuration": [],
+    "facts": [
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml",
+        "kind": "stack",
+        "value": "Python"
+      }
+    ],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "b99dad8bbf79cfc90b2aa2859b126fe17aae40bc81a2389d741d9dc23ce8643d",
+  "schema_version": 1
+}

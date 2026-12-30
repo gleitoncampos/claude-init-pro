@@ -1,0 +1,62 @@
+{
+  "actions": [
+    {
+      "action": "review",
+      "path": "CLAUDE.md",
+      "reason": "Existing instructions, ignore configuration or conflicts require manual review; no overwrite proposed."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/settings.json",
+      "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal; manual review required."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [],
+    "conflicts": [
+      "Conflicting Python package managers; choose manually."
+    ],
+    "existing_configuration": [],
+    "facts": [
+      {
+        "confidence": "declared",
+        "evidence": "uv.lock",
+        "kind": "package_manager_signal",
+        "value": "uv"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "poetry.lock",
+        "kind": "package_manager_signal",
+        "value": "poetry"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml",
+        "kind": "stack",
+        "value": "Python"
+      }
+    ],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "298f86ca9a9ffe54a83232248e95ff48694b79df89f283d17bad97b93197c80f",
+  "schema_version": 1
+}

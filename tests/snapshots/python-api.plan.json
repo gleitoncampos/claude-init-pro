@@ -1,0 +1,58 @@
+{
+  "actions": [
+    {
+      "action": "propose_create",
+      "diff": "--- /dev/null\n+++ CLAUDE.md\n@@ -0,0 +1,9 @@\n+# Project instructions\n+\n+<!-- init-pro:begin discovery -->\n+## Declared stack\n+- Python (source: `pyproject.toml`)\n+\n+## Declared project scripts\n+- `pytest` (source: `pyproject.toml:tool.pytest.ini_options`; review before running)\n+<!-- init-pro:end -->\n",
+      "path": "CLAUDE.md",
+      "preconditions": {
+        "exists": false
+      },
+      "result_sha256": "7ea7fc02f31af630eca9aaa4f486c7810cfcdecb9643874b91877ac9abbacbd1"
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/settings.json",
+      "reason": "No unambiguous Node.js evidence supports a settings proposal."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [
+      {
+        "command": "pytest",
+        "evidence": "pyproject.toml:tool.pytest.ini_options",
+        "execution_review_required": true
+      }
+    ],
+    "conflicts": [],
+    "existing_configuration": [],
+    "facts": [
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml",
+        "kind": "stack",
+        "value": "Python"
+      }
+    ],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "f39d396e13c1893b4a53bebde6a877ee8ee6b0a30798aab422ffcb52621cb42b",
+  "schema_version": 1
+}
