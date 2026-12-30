@@ -21,7 +21,24 @@ cd /caminho/do/projeto
 claude --plugin-dir /caminho/claude-init-pro
 ```
 
-Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26.04, Python 3.14): `--plugin-dir`, plano dry-run, apply com e sem hooks, guard, format e permissões. Pelo marketplace local (`claude plugin marketplace add` e `claude plugin install`, escopo de projeto), sem `--plugin-dir`, a sessão carregou `/init-pro:init` e apresentou o plano dry-run sem alterar o alvo. Não testado no macOS. Versão mínima do Claude Code: 2.1.358, declarada em `engines` no `plugin.json`.
+Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26.04, Python 3.14): `--plugin-dir`, plano dry-run, apply com e sem hooks, guard, format e permissões. Pelo marketplace local (`claude plugin marketplace add` e `claude plugin install`, escopo de projeto), sem `--plugin-dir`, a sessão carregou `/init-pro:init` e apresentou o plano dry-run sem alterar o alvo. Não testado no macOS.
+
+## Instalação pelo marketplace
+
+O repositório é também um marketplace (`claude-init-pro`) com o plugin `init-pro`:
+
+```sh
+claude plugin marketplace add gleitoncampos/claude-init-pro
+claude plugin install init-pro@claude-init-pro
+```
+
+A instalação foi testada com o marketplace a partir de um clone local (`claude plugin marketplace add /caminho/claude-init-pro`, escopo de projeto). Direto do GitHub (`claude plugin marketplace add gleitoncampos/claude-init-pro` e `claude plugin install init-pro@claude-init-pro`, em configuração isolada), a instalação funcionou no Claude Code 2.1.358; a sessão de dry-run usou essa cópia instalada com `--plugin-dir`. A validação oficial do plugin e do marketplace está na [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15).
+
+## Compatibilidade
+
+- Claude Code: testado no 2.1.358, que é a versão mínima, declarada em `engines.claude-code` no `plugin.json`.
+- Sistema: Linux testado em sessão (Ubuntu 26.04). macOS roda a suíte no CI, mas o plugin não foi testado em sessão do Claude Code. Windows não é suportado.
+- Python: 3.11+; o CI cobre 3.11, 3.12 e 3.13.
 
 ## Limites da preview
 
@@ -39,3 +56,6 @@ Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26
 - [Contrato de inventário e plano](docs/CONTRACT.md)
 - [Modelo de ameaças](docs/SECURITY.md)
 - [Decisões iniciais](docs/DECISIONS.md)
+- [Como contribuir](CONTRIBUTING.md)
+- [Política de segurança e reporte de vulnerabilidade](SECURITY.md)
+- [Changelog](CHANGELOG.md)
