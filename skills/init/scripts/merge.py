@@ -18,10 +18,18 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 RAW_HTML = re.compile(r"^ {0,3}<(pre|script|style|textarea)(?:[\s>]|$)", re.IGNORECASE)
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
 BASH_RULE = re.compile(r"Bash(?:\((.*)\))?", re.DOTALL)
-# Commands that run whatever follows them: "Bash(<one of these> *)" allows any command.
-COMMAND_RUNNERS = ("bash", "sh", "zsh", "dash", "ksh", "fish", "env", "sudo", "doas", "su", "xargs",
-                   "eval", "exec", "command", "nohup", "nice", "timeout", "time", "python", "python3",
-                   "node", "perl", "ruby")
+# Commands that run their arguments as a command: a wildcard anywhere after them allows any command.
+COMMAND_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "busybox", "env", "sudo",
+                   "doas", "su", "xargs", "eval", "exec", "command", "builtin", "nohup", "nice", "ionice",
+                   "stdbuf", "timeout", "time", "chroot", "setsid", "flock", "watch", "find"}
+# Subcommands that run another command or a package fetched on demand.
+SUBCOMMAND_RUNNERS = {("npm", "exec"), ("npm", "x"), ("pnpm", "exec"), ("pnpm", "dlx"), ("yarn", "exec"),
+                      ("yarn", "dlx"), ("bun", "x"), ("uv", "run"), ("uv", "tool"), ("poetry", "run"),
+                      ("pipx", "run"), ("pdm", "run"), ("hatch", "run"), ("docker", "run"), ("docker", "exec"),
+                      ("kubectl", "exec")}
+# Git options before the subcommand, as in "git -C . push": dropped so the rule compares as "git push".
+GIT_GLOBAL_OPTIONS = re.compile(r"^git(?:\s+(?:-[Cc]\s+\S+|--\S+))+\s+")
+ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 BROAD_PERMISSIONS = ("Existing settings grant broad permissions (bypassPermissions, unrestricted Bash "
                      "or an allow rule the proposal would ask or deny); review them locally.")
 
@@ -35,7 +43,28 @@ def _bash_pattern(rule):
     if not match:
         return None
     pattern = (match.group(1) or "").strip()
-    return pattern[:-2] + " *" if pattern.endswith(":*") else pattern
+    pattern = pattern[:-2] + " *" if pattern.endswith(":*") else pattern
+    return GIT_GLOBAL_OPTIONS.sub("git ", pattern)
+
+
+def _runs_anything(pattern):
+    """True when the wildcard can stand for a whole command line (see docs/CONTRACT.md)."""
+    if not pattern.strip("*: "):
+        return True
+    if "*" not in pattern:
+        return False
+    head = pattern.split("*", 1)[0]
+    words = head.split()
+    while words and ASSIGNMENT.match(words[0]):
+        words = words[1:]
+    if not words:
+        # The wildcard is the program itself, as in "FOO=1 *".
+        return True
+    program = PurePosixPath(words[0]).name
+    if program in COMMAND_RUNNERS or (program, *words[1:2]) in SUBCOMMAND_RUNNERS:
+        return True
+    # Only options between the program and the wildcard: "py*", "find *", "git -c *", "rm -Rf *".
+    return all(word.startswith("-") for word in words[1:])
 
 
 def _broad_allow(rule, proposed):
@@ -43,10 +72,7 @@ def _broad_allow(rule, proposed):
     pattern = _bash_pattern(rule)
     if pattern is None:
         return False
-    words = pattern.split()
-    if not pattern.strip("*: ") or (len(words) > 1 and words[0] in COMMAND_RUNNERS
-                                    and not words[-1].strip("*")
-                                    and all(word.startswith("-") for word in words[1:-1])):
+    if _runs_anything(pattern):
         return True
     covers = re.compile(".*".join(map(re.escape, pattern.split("*"))), re.DOTALL)
     return any(covers.fullmatch(target) for target in map(_bash_pattern, proposed) if target is not None)

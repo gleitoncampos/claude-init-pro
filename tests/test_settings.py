@@ -143,6 +143,31 @@ class SettingsTests(unittest.TestCase):
             {"allow": ["Bash(sudo:*)"]},
             {"allow": ["Bash(rm -rf:*)"]},
             {"allow": ["Bash(git push*)"]},
+            {"allow": ["Bash(/bin/bash *)"]},
+            {"allow": ["Bash(/usr/bin/env *)"]},
+            {"allow": ["Bash(FOO=1 *)"]},
+            {"allow": ["Bash(env FOO=1 *)"]},
+            {"allow": ["Bash(bash -c*)"]},
+            {"allow": ["Bash(zsh -c *)"]},
+            {"allow": ["Bash(stdbuf -o0 *)"]},
+            {"allow": ["Bash(ionice *)"]},
+            {"allow": ["Bash(busybox *)"]},
+            {"allow": ["Bash(python3.12 *)"]},
+            {"allow": ["Bash(deno *)"]},
+            {"allow": ["Bash(php *)"]},
+            {"allow": ["Bash(npx *)"]},
+            {"allow": ["Bash(pwsh *)"]},
+            {"allow": ["Bash(timeout 5 *)"]},
+            {"allow": ["Bash(sudo -u root *)"]},
+            {"allow": ["Bash(find *)"]},
+            {"allow": ["Bash(git -c *)"]},
+            {"allow": ["Bash(rm -Rf *)"]},
+            {"allow": ["Bash(git -C . push *)"]},
+            {"allow": ["Bash(git --no-pager push *)"]},
+            {"allow": ["Bash(npm exec *)"]},
+            {"allow": ["Bash(uv run *)"]},
+            {"allow": ["Bash(py*)"]},
+            {"allow": ["Bash(LC_ALL=C sudo make *)"]},
         )
         for permissions in broad:
             with self.subTest(permissions=permissions):
@@ -152,7 +177,8 @@ class SettingsTests(unittest.TestCase):
                 self.assertIn("broad permissions", action["reason"])
                 self.assertEqual(json.loads(settings.read_text()), {"permissions": permissions})
         for allow in (["Bash(npm test)"], ["Bash(npm run test:*)"], ["Bash(python -m pytest *)"],
-                      ["Bash(git status)"], ["Read(./src/**)"]):
+                      ["Bash(git status)"], ["Bash(git log *)"], ["Bash(npm run build *)"],
+                      ["Bash(bash --version)"], ["Bash(sh -c)"], ["Bash(git --version)"], ["Read(./src/**)"]):
             with self.subTest(allow=allow):
                 settings.write_text(json.dumps({"permissions": {"allow": allow, "defaultMode": "default"}}))
                 self.assertEqual(self.settings_actions()[0]["action"], "propose_modify")
