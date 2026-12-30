@@ -1,13 +1,15 @@
 """Render reviewable instructions from the inventory, without target writes."""
 
+import json
 from pathlib import Path
 from string import Template
 
 from contract import create_action
 from merge import is_empty_directory, plan_merge, read_editable
-from settings_policy import node_settings
+from settings_policy import hook_entries, node_settings
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
+GUARD_PATH = ".claude/hooks/guard.py"
 TEST_DIRECTORIES = ("test", "tests")
 TEST_EVIDENCE = {"package.json:scripts.test", "pyproject.toml:tool.pytest.ini_options", "pytest.ini"}
 
@@ -85,7 +87,7 @@ def render_instructions(root, inventory, ignored=(), results=None):
     return actions
 
 
-def render_settings(root, inventory, *, blocked=False, results=None):
+def render_settings(root, inventory, *, blocked=False, hooks=(), results=None):
     path = ".claude/settings.json"
     existing = inventory["existing_configuration"]
     if ".claude/settings.local.json" in existing:
@@ -97,6 +99,14 @@ def render_settings(root, inventory, *, blocked=False, results=None):
                 "reason": "Existing instructions, ignore configuration or conflicts block a settings proposal; "
                           "manual review required."}
     content = node_settings(inventory["facts"])
+    entries = hook_entries(hooks)
+    if entries:
+        if path in existing:
+            return {"action": "review", "path": path,
+                    "reason": "Existing settings require manual review before registering hooks."}
+        settings = json.loads(content) if content is not None else {}
+        settings["hooks"] = entries
+        return _create(path, json.dumps(settings, indent=2) + "\n", results)
     if content is not None:
         if path in existing:
             return plan_merge(root, path, "add_policy_rules", content, results)
@@ -105,3 +115,25 @@ def render_settings(root, inventory, *, blocked=False, results=None):
         return {"action": "review", "path": path, "reason": "Existing settings require manual review."}
     return {"action": "deferred", "path": path,
             "reason": "No unambiguous Node.js evidence supports a settings proposal."}
+
+
+def render_guard(root, settings, ignored=(), results=None):
+    """Propose the guard script only together with the settings that register it."""
+    path = GUARD_PATH
+    if path in ignored:
+        return {"action": "review", "path": path, "reason": "The destination is ignored; review it locally."}
+    content = (TEMPLATES / "hooks/guard.py").read_text(encoding="utf-8")
+    try:
+        same = read_editable(root, path) == content.encode("utf-8")
+    except FileNotFoundError:
+        same = None
+    except (OSError, ValueError):
+        same = False
+    if same is not None:
+        return {"action": "skip" if same else "review", "path": path,
+                "reason": "The existing guard already matches the proposal." if same
+                else "An existing guard script requires manual review."}
+    if settings["action"] != "propose_create":
+        return {"action": "deferred", "path": path,
+                "reason": "The guard is created only together with the settings that register it."}
+    return _create(path, content, results)
