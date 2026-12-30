@@ -2,6 +2,8 @@
 
 ## 0.1.0-dev
 
+Compatibilidade: testado no Claude Code 2.1.358 em Linux; versão mínima não estabelecida; macOS sem teste em sessão.
+
 - Scaffold de plugin e marketplace preliminar.
 - Detector estático e planner read-only de escopo limitado.
 - Contrato v1 validado para inventário e plano somente leitura, com hash canônico portável.
@@ -23,3 +25,4 @@
 - Destino rastreado com alteração local não commitada (tamanho ou mtime diferente do índice, ou removido) vira revisão manual no plano, sem abrir o arquivo; testes do limite de 200 linhas no render e no merge de `CLAUDE.md`.
 - Suíte de regressão: primeira aplicação Node.js confere os artefatos pelo hash do plano, o plano refeito depois do apply só aceita `skip` ou `deferred`, hook de formatação recusado não é registrado e a suíte bloqueia rede no processo; nos scripts distribuídos, só recusa `import` estático de uma lista fechada de módulos de rede e SDKs de modelo (import dinâmico ou módulo fora da lista passa).
 - O aviso de Git em `limitations` e `warnings` passa a dizer o que o plano confere (destinos rastreados contra o índice) e o que não detecta, em vez de dizer que o estado da árvore não é conferido.
+- `CONTRIBUTING.md` e `SECURITY.md` com regras de contribuição, reporte de vulnerabilidade pelo reporte privado do GitHub e escopo; README com instalação pelo marketplace e compatibilidade.
