@@ -136,6 +136,13 @@ class SettingsTests(unittest.TestCase):
             {"allow": ["Bash(:*)"]},
             {"allow": ["Bash(git push *)"]},
             {"allow": ["Bash(rm -rf *)"]},
+            {"allow": ["Bash(**)"]},
+            {"allow": ["Bash(bash *)"]},
+            {"allow": ["Bash(sh -c *)"]},
+            {"allow": ["Bash(env *)"]},
+            {"allow": ["Bash(sudo:*)"]},
+            {"allow": ["Bash(rm -rf:*)"]},
+            {"allow": ["Bash(git push*)"]},
         )
         for permissions in broad:
             with self.subTest(permissions=permissions):
@@ -144,5 +151,8 @@ class SettingsTests(unittest.TestCase):
                 self.assertEqual(action["action"], "review")
                 self.assertIn("broad permissions", action["reason"])
                 self.assertEqual(json.loads(settings.read_text()), {"permissions": permissions})
-        settings.write_text(json.dumps({"permissions": {"allow": ["Bash(npm test)"], "defaultMode": "default"}}))
-        self.assertEqual(self.settings_actions()[0]["action"], "propose_modify")
+        for allow in (["Bash(npm test)"], ["Bash(npm run test:*)"], ["Bash(python -m pytest *)"],
+                      ["Bash(git status)"], ["Read(./src/**)"]):
+            with self.subTest(allow=allow):
+                settings.write_text(json.dumps({"permissions": {"allow": allow, "defaultMode": "default"}}))
+                self.assertEqual(self.settings_actions()[0]["action"], "propose_modify")

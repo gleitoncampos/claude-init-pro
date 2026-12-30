@@ -17,13 +17,39 @@ END = "<!-- init-pro:end -->"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 RAW_HTML = re.compile(r"^ {0,3}<(pre|script|style|textarea)(?:[\s>]|$)", re.IGNORECASE)
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY
-UNRESTRICTED_BASH = re.compile(r"Bash(\(\s*:?\s*\*?\s*\))?")
+BASH_RULE = re.compile(r"Bash(?:\((.*)\))?", re.DOTALL)
+# Commands that run whatever follows them: "Bash(<one of these> *)" allows any command.
+COMMAND_RUNNERS = ("bash", "sh", "zsh", "dash", "ksh", "fish", "env", "sudo", "doas", "su", "xargs",
+                   "eval", "exec", "command", "nohup", "nice", "timeout", "time", "python", "python3",
+                   "node", "perl", "ruby")
 BROAD_PERMISSIONS = ("Existing settings grant broad permissions (bypassPermissions, unrestricted Bash "
                      "or an allow rule the proposal would ask or deny); review them locally.")
 
 
 class BroadPermissions(ValueError):
     pass
+
+
+def _bash_pattern(rule):
+    match = BASH_RULE.fullmatch(rule.strip())
+    if not match:
+        return None
+    pattern = (match.group(1) or "").strip()
+    return pattern[:-2] + " *" if pattern.endswith(":*") else pattern
+
+
+def _broad_allow(rule, proposed):
+    """True when a Bash allow rule is unrestricted or covers a rule the proposal asks or denies."""
+    pattern = _bash_pattern(rule)
+    if pattern is None:
+        return False
+    words = pattern.split()
+    if not pattern.strip("*: ") or (len(words) > 1 and words[0] in COMMAND_RUNNERS
+                                    and not words[-1].strip("*")
+                                    and all(word.startswith("-") for word in words[1:-1])):
+        return True
+    covers = re.compile(".*".join(map(re.escape, pattern.split("*"))), re.DOTALL)
+    return any(covers.fullmatch(target) for target in map(_bash_pattern, proposed) if target is not None)
 
 
 @contextmanager
@@ -130,8 +156,7 @@ def merge_settings(original, generated):
             raise ValueError("Existing permissions must contain string lists")
     policy = json.loads(generated)["permissions"]
     if permissions.get("defaultMode") == "bypassPermissions" or any(
-            UNRESTRICTED_BASH.fullmatch(rule.strip()) or rule in policy["ask"] + policy["deny"]
-            for rule in permissions.get("allow", [])):
+            _broad_allow(rule, policy["ask"] + policy["deny"]) for rule in permissions.get("allow", [])):
         raise BroadPermissions(BROAD_PERMISSIONS)
     additions = {}
     for key in ("ask", "deny"):
