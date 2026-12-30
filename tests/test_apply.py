@@ -654,8 +654,8 @@ apply.apply_creations(sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.arg
         self.assertFalse((self.root / ".claude/rules/tests.md").exists())
         self.assertFalse((self.state / "pending").exists())
 
-    def test_git_tree_state_is_declared_not_checked(self):
-        msg = "Git working tree state is not checked; review git status for the listed paths before approving."
+    def test_git_tree_check_scope_is_declared(self):
+        msg = "Git working tree is checked only for tracked destinations, against the index (missing file, size or mtime); a changed one requires review. Staged-only changes, untracked files, other paths and edits that keep size and mtime are not detected; review git status before approving."
         root = self.base / "node-app"
         shutil.copytree(BASE / "tests/fixtures/node-app", root)
         self.assertNotIn(msg, plan(root)["inventory"]["limitations"])

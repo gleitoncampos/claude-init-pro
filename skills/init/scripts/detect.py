@@ -15,7 +15,7 @@ from python_detection import python_signals
 MAX_BYTES = 512 * 1024
 LOCKS = {"pnpm-lock.yaml": "pnpm", "yarn.lock": "yarn", "package-lock.json": "npm", "bun.lock": "bun", "bun.lockb": "bun", "uv.lock": "uv", "poetry.lock": "poetry", "Pipfile.lock": "pipenv"}
 PYTHON_SIGNALS = ("requirements.txt", "Pipfile.lock", "pytest.ini", "uv.lock", "poetry.lock")
-GIT_TREE_WARNING = "Git working tree state is not checked; review git status for the listed paths before approving."
+GIT_TREE_WARNING = "Git working tree is checked only for tracked destinations, against the index (missing file, size or mtime); a changed one requires review. Staged-only changes, untracked files, other paths and edits that keep size and mtime are not detected; review git status before approving."
 CONFIGS = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/settings.json", ".claude/settings.local.json", ".claude/rules", ".claude/skills", ".claude/agents", ".claude/commands", ".mcp.json", ".gitignore")
 
 
