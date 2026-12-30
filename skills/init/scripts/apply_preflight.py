@@ -9,7 +9,7 @@ from pathlib import Path
 
 from contract import SHA256, canonical_bytes, validate_plan
 from node_detection import parse_package
-from plan import plan
+from plan import plan_with_results
 
 MAX_PLAN_BYTES = 1024 * 1024
 DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
@@ -31,7 +31,7 @@ def prepare_approval(root, supplied, approval=None):
     validate_plan(supplied)
     target = Path(os.path.abspath(root))
     identity = _root_identity(target)
-    current = plan(target)
+    current, results = plan_with_results(target)
     if _root_identity(target) != identity or current["plan_sha256"] != supplied["plan_sha256"]:
         raise ValueError("Target or plan changed; generate and review a new plan")
     if current["inventory"]["conflicts"] or any(
@@ -67,6 +67,8 @@ def prepare_approval(root, supplied, approval=None):
         "approval_id": approval_id,
         "approved": approval is not None,
         "write_available": False,
+        # Private: final bytes for apply; never serialized.
+        "_results": results,
     }
 
 
@@ -86,6 +88,7 @@ def main():
         except (ValueError, RecursionError):
             parser.error("Plan file is not valid JSON")
         checked = prepare_approval(args.root, supplied, args.approval)
+        del checked["_results"]
     except (OSError, ValueError, RecursionError) as error:
         parser.error(str(error) if isinstance(error, ValueError) else "Unable to read or validate the plan")
     print(json.dumps(checked, sort_keys=True, indent=2))

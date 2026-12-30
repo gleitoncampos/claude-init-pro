@@ -9,7 +9,7 @@ import unittest
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "skills/init/scripts"))
 from merge import merge_discovery, merge_settings
-from plan import plan
+from plan import plan, plan_with_results
 
 
 class MergePlanTests(unittest.TestCase):
@@ -41,6 +41,19 @@ class MergePlanTests(unittest.TestCase):
         self.assertTrue(merged.endswith(b"TAIL_PRIVATE\n"))
         self.assertEqual(action["result_sha256"], hashlib.sha256(merged).hexdigest())
         self.assertEqual(file.read_text(), original)
+
+    def test_plan_with_results_matches_hashes(self):
+        (self.root / "tests").mkdir()
+        self.write("CLAUDE.md", "<!-- init-pro:begin discovery -->\nOld\n<!-- init-pro:end -->\n")
+        self.write(".claude/settings.json", '{"permissions":{}}')
+        (self.root / ".gitignore").write_bytes(b"node_modules/\r\ndist")
+        saved, results = plan_with_results(self.root)
+        changes = [a for a in saved["actions"] if a["action"] in {"propose_create", "propose_modify"}]
+        self.assertEqual({a["path"] for a in changes}, set(results))
+        self.assertEqual({a["action"] for a in changes}, {"propose_create", "propose_modify"})
+        for a in changes:
+            self.assertEqual(hashlib.sha256(results[a["path"]]).hexdigest(), a["result_sha256"])
+        self.assertEqual(saved, plan(self.root))
 
     def test_duplicate_markers_require_review(self):
         block = "<!-- init-pro:begin discovery -->\nText\n<!-- init-pro:end -->\n"

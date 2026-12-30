@@ -11,5 +11,5 @@
 - Propostas de merge limitado para a seção gerenciada de CLAUDE.md, permissões e regras locais de ignore.
 - Fixtures, testes unitários e workflow de CI.
 - Especificação original, roadmap e modelo de ameaças.
-- Apply experimental de novos arquivos pela CLI Python, com aprovação e recuperação. Modificações e guardrails de runtime ainda estão pendentes.
+- Apply experimental pela CLI Python para novos arquivos e modificações aprovadas, com backup privado, aprovação e recuperação. Guardrails de runtime ainda estão pendentes.
 - Licença MIT.
