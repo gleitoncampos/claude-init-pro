@@ -7,11 +7,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 from uuid import uuid4
 
 from apply_preflight import DIRECTORY_FLAGS, MAX_PLAN_BYTES, prepare_approval
 from contract import SHA256
+from detect import GIT_TREE_WARNING
 from node_detection import parse_package
 
 CREATE_PATHS = {"CLAUDE.md", ".claude/settings.json", ".claude/rules/tests.md"}
@@ -20,6 +22,8 @@ READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
 NEW_FLAGS = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
 JOURNAL = "journal.json"
 JOURNAL_TEMP = "journal.tmp"
+CHECKLIST = ["/context", "/permissions", "/hooks", "/mcp", "claude doctor"]
+RULE_PATH_ITEM = re.compile(r'  - "[^"]+"')
 
 
 def _identity(fd, root):
@@ -278,6 +282,36 @@ def _kept_message(entry, location):
     return f"{entry['path']} (original kept in {location})"
 
 
+def _valid_rule(text):
+    lines = text.split("\n")
+    if lines[0] != "---" or "---" not in lines[1:-1]:
+        return False
+    header = lines[1:lines.index("---", 1)]
+    return any(line == "paths:" and number + 1 < len(header) and RULE_PATH_ITEM.fullmatch(header[number + 1])
+               for number, line in enumerate(header))
+
+
+def validate_written(root_fd, paths):
+    """Re-read each written file without following symlinks and check its expected shape."""
+    for path in paths:
+        try:
+            with _parent(root_fd, path) as (parent, filename):
+                data, _ = _read_regular(parent, filename)
+            text = data.decode("utf-8")
+            if path == ".claude/settings.json":
+                valid = isinstance(parse_package(text), dict)
+            elif path.startswith(".claude/rules/") and path.endswith(".md"):
+                valid = _valid_rule(text)
+            elif path == "CLAUDE.md":
+                valid = len(text.splitlines()) <= 200
+            else:
+                valid = True
+        except (OSError, ValueError, RecursionError):
+            valid = False
+        if not valid:
+            raise ValueError(f"Post-apply validation failed: {path}")
+
+
 def _rollback(state_fd, transaction, root_fd, entries):
     result = {"removed": [], "restored": [], "conflicts": []}
     retained = []
@@ -448,6 +482,8 @@ def apply_changes(root, state, supplied, approval):
                     raise ValueError("Target changed before publication")
                 for entry in entries:
                     _publish(transaction, root_fd, entry)
+                validated = [entry["path"] for entry in entries]
+                validate_written(root_fd, validated)
             except Exception as error:
                 touched = [entry for entry in entries if entry.get("published") or entry.get("taken")]
                 conflicts = _rollback(state_fd, transaction, root_fd, touched)["conflicts"]
@@ -458,7 +494,10 @@ def apply_changes(root, state, supplied, approval):
             modified = [entry for entry in entries if entry["kind"] == "modify"]
             backup = _retire(state_fd, transaction, modified)
             return {"created": [entry["path"] for entry in entries if entry["kind"] == "create"],
-                    "modified": [entry["path"] for entry in modified], "backup": backup}
+                    "modified": [entry["path"] for entry in modified], "backup": backup,
+                    "validated": validated, "checklist": list(CHECKLIST),
+                    "warnings": [message for message in supplied["inventory"]["limitations"]
+                                 if message == GIT_TREE_WARNING]}
         finally:
             os.close(transaction)
 
