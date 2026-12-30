@@ -19,7 +19,7 @@ from apply_preflight import prepare_approval
 from detect import GIT_TREE_WARNING
 from plan import plan
 
-PROPOSALS = ("propose_create", "propose_modify")
+SETTLED = ("skip", "deferred")
 SECRET = b"SECRET_TRAP_VALUE_9f2c"
 
 
@@ -55,7 +55,7 @@ class ReleaseFlowTests(unittest.TestCase):
 
     def assert_settled(self, root):
         again = plan(root)
-        self.assertEqual([a["path"] for a in again["actions"] if a["action"] in PROPOSALS], [])
+        self.assertEqual([a["path"] for a in again["actions"] if a["action"] not in SETTLED], [])
         self.assertEqual(again["inventory"]["conflicts"], [])
 
     def test_node_and_python_reach_a_fixed_point(self):
