@@ -86,7 +86,9 @@ class GuardScriptTests(unittest.TestCase):
                         ">/dev/null rm -rf /", "2>/dev/null rm -rf /", "&>/dev/null git reset --hard",
                         "if rm -rf /; then :; fi", "until false; do :; done; else rm -rf ~",
                         "rm >/dev/null -rf /", "</dev/null 2>&1 rm -rf .", ">| /tmp/x rm -rf /",
-                        "function f { rm -rf /; }; f", "function f { git reset --hard; }"):
+                        "function f { rm -rf /; }; f", "function f { git reset --hard; }",
+                        "true |>x rm -rf /", "true;>x rm -rf /", "true&&>x rm -rf /", "true||>x rm -rf /",
+                        "(>x rm -rf /)", "true|>x git push -f origin main", "true;&>x rm -rf /"):
             with self.subTest(command=command):
                 self.assert_blocked("Bash", {"command": command})
 
@@ -126,7 +128,8 @@ class GuardScriptTests(unittest.TestCase):
             ("Bash", {"command": "xargs rm -f < files.txt"}), ("Bash", {"command": "env -S 'git status'"}),
             ("Bash", {"command": "git push --follow-tags origin main"}), ("Bash", {"command": "git reset --soft"}),
             ("Bash", {"command": "for f in *.log; do rm -f \"$f\"; done"}), ("Bash", {"command": "function rm { echo; }"}),
-            ("Bash", {"command": "echo ok >| out.log"}), ("Edit", {"file_path": "src/Environment.ts"}),
+            ("Bash", {"command": "echo ok >| out.log"}), ("Bash", {"command": "true &>x rm -rf /"}),
+            ("Bash", {"command": "(echo a)>out.log; cat <x |tee y"}), ("Bash", {"command": "ls|>x wc"}), ("Edit", {"file_path": "src/Environment.ts"}),
         ]:
             with self.subTest(tool=tool, tool_input=tool_input):
                 result = run_guard({"tool_name": tool, "tool_input": tool_input})

@@ -69,6 +69,21 @@ def strip_comments(command):
     return "".join(kept)
 
 
+def split_operators(tokens):
+    """shlex joins adjacent punctuation, so ";>" or "&&>" is one token: split the separator off."""
+    for token in tokens:
+        start = min((token.find(char) for char in "<>" if char in token), default=-1)
+        if start > 0 and set(token) <= SEPARATORS | set("<>"):
+            # A single "&" right before the redirection belongs to it, as in ";&>x".
+            if token[start - 1] == "&" and token[start - 2:start] != "&&":
+                start -= 1
+            if start:
+                yield token[:start]
+            yield token[start:]
+        else:
+            yield token
+
+
 def segments(command, raw=False):
     """Split into word lists; the raw view keeps comments and the tokens read before a parse error."""
     text = (command if raw else strip_comments(command)).replace("\\\n", " ")
@@ -85,7 +100,7 @@ def segments(command, raw=False):
         if not raw:
             raise Blocked("the command could not be parsed") from None
     current = []
-    for token in tokens:
+    for token in split_operators(tokens):
         if token and set(token) <= SEPARATORS:
             if current:
                 yield current
