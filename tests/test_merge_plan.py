@@ -194,7 +194,7 @@ class LocalChangesTests(unittest.TestCase):
         (self.root / "CLAUDE.md").write_text("<!-- init-pro:begin discovery -->\nOld\n<!-- init-pro:end -->\n")
         self.git("init", "-q", "--template=")
         self.git("add", "--", ".")
-        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "maintenance.auto=false", "-c", "gc.auto=0", "commit", "-qm", "Fixture")
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True).stdout
@@ -204,7 +204,7 @@ class LocalChangesTests(unittest.TestCase):
 
     def snapshot(self):
         files = sorted(path for path in self.root.rglob("*") if path.is_file())
-        return [(path, path.read_bytes()) for path in files], self.git("status", "--porcelain")
+        return [(path, path.read_bytes()) for path in files], self.git("--no-optional-locks", "status", "--porcelain")
 
     def test_committed_destinations_are_proposed(self):
         actions = self.actions()
