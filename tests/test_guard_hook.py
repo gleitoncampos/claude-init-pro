@@ -181,10 +181,16 @@ class GuardScriptTests(unittest.TestCase):
 
     def test_guard_is_fast_and_offline(self):
         payload = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git status"}}).encode()
-        start = time.monotonic()
-        for _ in range(200):
+        # Interpreter startup dominates and varies by runner; time only what the guard adds to it.
+        guard = startup = 0.0
+        for _ in range(50):
+            start = time.monotonic()
+            subprocess.run([sys.executable, "-c", ""], input=payload, capture_output=True, timeout=5)
+            startup += time.monotonic() - start
+            start = time.monotonic()
             self.assertEqual(run_guard(payload).returncode, 0)
-        self.assertLess(time.monotonic() - start, 10)
+            guard += time.monotonic() - start
+        self.assertLess(guard - startup, 50 * 0.05)
         source = GUARD.read_text(encoding="utf-8")
         for word in ("socket", "urllib", "http", "subprocess"):
             self.assertNotIn(word, source)
