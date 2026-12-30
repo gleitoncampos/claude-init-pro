@@ -109,6 +109,19 @@ class GuardScriptTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_blocked("Bash", {"command": command})
 
+    def test_guard_blocks_abbreviated_rm_options_and_equivalent_targets(self):
+        for command in ("rm --rec --forc /", "rm --recursive --forc /", "rm --recur --force ~",
+                        "rm -r --f .", "rm -rf $HOME", "rm -rf \"$HOME\"", "rm -rf ${HOME}/", "rm -rf $HOME/*",
+                        "rm -rf ~+", "rm -rf $PWD", "rm -rf **", "rm -rf .//*", "rm -rf //", "rm -rf .*",
+                        "rm -rf ~/.*", "fish --command 'rm -rf /'", "fish --command='git reset --hard'"):
+            with self.subTest(command=command):
+                self.assert_blocked("Bash", {"command": command})
+        for command in ("rm -rf $HOME/build", "rm -rf ./build", "rm -rf .cache", "rm --recursive build",
+                        "fish --command 'git status'"):
+            with self.subTest(command=command):
+                result = run_guard({"tool_name": "Bash", "tool_input": {"command": command}})
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_guard_paths_ignore_case(self):
         for path in (".ENV", "/p/.Env.local", ".GIT/config", "sub/.Git/HEAD"):
             with self.subTest(path=path):

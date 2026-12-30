@@ -24,7 +24,9 @@ PREFIX_POSITIONALS = {"timeout": 1}
 # Reserved words that may come before a simple command; "{", "}" and "!" included.
 RESERVED = {"if", "then", "elif", "else", "while", "until", "do", "{", "}", "!", "coproc"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh", "fish"}
-RM_TARGETS = {"/", "~", ".", "*", "/*", "~/*", "./*"}
+RM_TARGETS = {"/", "~", ".", "*", "/*", "~/*", ".*", "/.*", "~/.*"}
+# Words a shell expands to the home or current directory before rm sees them.
+RM_ALIASES = {"$HOME": "~", "${HOME}": "~", "~+": ".", "$PWD": ".", "${PWD}": "."}
 GIT_OPTION_ARGUMENTS = {"-C", "-c"}
 MAX_DEPTH = 3
 
@@ -183,11 +185,21 @@ def short_flags(arguments):
     return flags
 
 
+def rm_target(argument):
+    """Reduce an rm operand to the form of RM_TARGETS: "${HOME}/" is "~", ".//**" is "*"."""
+    head, slash, tail = argument.partition("/")
+    argument = RM_ALIASES.get(head, head) + slash + tail
+    while "//" in argument or "**" in argument:
+        argument = argument.replace("//", "/").replace("**", "*")
+    return posixpath.normpath(argument) if argument else argument
+
+
 def check_rm(arguments):
     flags = short_flags(arguments)
-    recursive = bool(flags & {"r", "R"}) or "--recursive" in arguments
-    force = "f" in flags or "--force" in arguments
-    targets = {argument.rstrip("/") or "/" for argument in arguments if not argument.startswith("-")}
+    # GNU rm accepts any unambiguous prefix of a long option, such as --rec and --forc.
+    recursive = bool(flags & {"r", "R"}) or any(long_option(argument, "--recursive") for argument in arguments)
+    force = "f" in flags or any(long_option(argument, "--force") for argument in arguments)
+    targets = {rm_target(argument) for argument in arguments if not argument.startswith("-")}
     if recursive and force and targets & RM_TARGETS:
         raise Blocked("recursive forced removal of /, ~, . or * is not allowed")
 
@@ -225,6 +237,13 @@ def check_command(command, depth=0):
         name, arguments = posixpath.basename(words[0]), words[1:]
         if name in SHELLS:
             for index, argument in enumerate(arguments):
+                option, equals, value = argument.partition("=")
+                if long_option(option, "--command"):
+                    # fish: --command <script> or --command=<script>.
+                    script = value if equals else next(iter(arguments[index + 1:]), None)
+                    if script is not None:
+                        check_command(script, depth + 1)
+                    break
                 if argument.startswith("-") and not argument.startswith("--") and "c" in argument:
                     script = next((item for item in arguments[index + 1:] if not item.startswith("-")), None)
                     if script is not None:
