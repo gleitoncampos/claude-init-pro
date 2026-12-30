@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-Compatibilidade: Claude Code 2.1.358, versão mínima declarada em `engines.claude-code`. Sessão real do Claude Code só no Linux (Ubuntu 26.04.1): instalação pelo marketplace, `/init-pro:init` com dry-run, apply aprovado e segunda execução sem alterações, e checklist `/context`, `/permissions`, `/hooks` e `/mcp`. macOS só com testes automáticos no CI (suíte e `claude plugin validate --strict`), sem sessão real. Windows não é suportado.
+Compatibilidade: Claude Code 2.1.358, versão mínima declarada em `engines.claude-code`. Sessão real do Claude Code só no Linux (Ubuntu 26.04.1), com fixture Node.js: instalação por marketplace local de diretório, `/init-pro:init` com dry-run, apply aprovado e segunda execução sem alterações, e checklist `/context`, `/permissions`, `/hooks` e `/mcp`. macOS só com testes automáticos no CI (suíte e `claude plugin validate --strict`), sem sessão real. Windows não é suportado.
 
 - Scaffold de plugin e marketplace preliminar.
 - Detector estático e planner read-only de escopo limitado.
