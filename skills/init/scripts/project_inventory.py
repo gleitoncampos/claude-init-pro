@@ -206,6 +206,23 @@ def inspect_project(root: Path, limits: ScanLimits = ScanLimits()) -> dict:
     }
 
 
+def _changed(root_fd, index, candidates):
+    """Tracked candidates whose metadata differs from the index, or which are missing."""
+    changed = set()
+    for path in candidates:
+        if path not in index:
+            continue
+        timestamp, size = index[path]
+        try:
+            info = os.stat(path, dir_fd=root_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            changed.add(path)
+            continue
+        if not stat.S_ISREG(info.st_mode) or size != info.st_size or (timestamp and timestamp != info.st_mtime_ns):
+            changed.add(path)
+    return changed
+
+
 def plan_ignore_status(root, candidates, *, proposed_root_rules=None):
     """Check the planner's fixed paths, including files which do not exist yet."""
     with tempfile.TemporaryDirectory(prefix="init-pro-ignore-") as temporary:
@@ -244,7 +261,7 @@ def plan_ignore_status(root, candidates, *, proposed_root_rules=None):
                                 os.close(rules_fd)
                     finally:
                         os.close(claude_fd)
-                return metadata.match_ignored(candidates), set(metadata.index)
+                return metadata.match_ignored(candidates), set(metadata.index), _changed(root_fd, metadata.index, candidates)
             finally:
                 os.close(root_fd)
         except (OSError, ValueError, subprocess.TimeoutExpired):

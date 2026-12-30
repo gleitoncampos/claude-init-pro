@@ -1,5 +1,6 @@
 import hashlib
 import json
+import shutil
 import subprocess
 from pathlib import Path
 import sys
@@ -10,6 +11,7 @@ BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE / "skills/init/scripts"))
 from merge import merge_discovery, merge_settings
 from plan import plan, plan_with_results
+from render import render_instructions
 
 
 class MergePlanTests(unittest.TestCase):
@@ -162,3 +164,64 @@ class MergePlanTests(unittest.TestCase):
         self.assertEqual(action["action"], "review")
         self.assertIn("tracked", action["reason"])
         self.assertNotIn("PRIVATE", str(action))
+
+    def test_instructions_over_the_line_limit_require_review(self):
+        def inventory(count):
+            return {"facts": [{"kind": "stack", "value": "Node.js", "evidence": "package.json"}],
+                    "commands": [{"command": f"npm run s{i}", "evidence": f"package.json:scripts.s{i}"}
+                                 for i in range(count)],
+                    "existing_configuration": []}
+        self.assertEqual(render_instructions(self.root, inventory(1))[0]["action"], "propose_create")
+        [action] = render_instructions(self.root, inventory(200))
+        self.assertEqual((action["action"], action["path"]), ("review", "CLAUDE.md"))
+        self.assertIn("200-line", action["reason"])
+
+    def test_merged_section_over_the_line_limit_is_refused(self):
+        section = "<!-- init-pro:begin discovery -->\nNew\n<!-- init-pro:end -->\n"
+        original = "<!-- init-pro:begin discovery -->\nOld\n<!-- init-pro:end -->\n"
+        merge_discovery(original.encode(), section)
+        with self.assertRaisesRegex(ValueError, "200-line"):
+            merge_discovery((original + "manual\n" * 198).encode(), section)
+
+
+class LocalChangesTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve() / "node-app"
+        shutil.copytree(BASE / "tests/fixtures/node-app", self.root)
+        (self.root / ".gitignore").write_text("node_modules/\n")
+        (self.root / "CLAUDE.md").write_text("<!-- init-pro:begin discovery -->\nOld\n<!-- init-pro:end -->\n")
+        self.git("init", "-q", "--template=")
+        self.git("add", "--", ".")
+        self.git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "Fixture")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True).stdout
+
+    def actions(self):
+        return {action["path"]: action for action in plan(self.root)["actions"]}
+
+    def snapshot(self):
+        files = sorted(path for path in self.root.rglob("*") if path.is_file())
+        return [(path, path.read_bytes()) for path in files], self.git("status", "--porcelain")
+
+    def test_committed_destinations_are_proposed(self):
+        actions = self.actions()
+        self.assertEqual(actions["CLAUDE.md"]["action"], "propose_modify")
+        self.assertEqual(actions[".gitignore"]["action"], "propose_modify")
+
+    def test_uncommitted_destinations_require_review_without_writes(self):
+        with (self.root / ".gitignore").open("a") as ignore:
+            ignore.write("# LOCAL_PRIVATE\n")
+        (self.root / "CLAUDE.md").unlink()
+        before = self.snapshot()
+        saved, results = plan_with_results(self.root)
+        actions = {action["path"]: action for action in saved["actions"]}
+        for path in (".gitignore", "CLAUDE.md"):
+            self.assertEqual(actions[path]["action"], "review", path)
+            self.assertIn("uncommitted", actions[path]["reason"])
+            self.assertNotIn(path, results)
+        self.assertEqual(actions[".claude/settings.json"]["action"], "propose_create")
+        self.assertNotIn("LOCAL_PRIVATE", str(saved))
+        self.assertEqual(self.snapshot(), before)

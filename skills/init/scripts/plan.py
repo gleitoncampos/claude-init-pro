@@ -12,6 +12,15 @@ from render import FORMAT_PATH, GUARD_PATH, render_format, render_guard, render_
 from settings_policy import local_formatters
 
 
+def _local_changes(action, results):
+    """A tracked destination with uncommitted changes is never written by the plan."""
+    if action["action"] not in ("propose_create", "propose_modify"):
+        return action
+    results.pop(action["path"], None)
+    return {"action": "review", "path": action["path"],
+            "reason": "The destination has uncommitted local changes; commit or discard them first."}
+
+
 def plan(root: Path, hooks=()) -> dict:
     return plan_with_results(root, hooks)[0]
 
@@ -29,8 +38,8 @@ def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
     ignore_metadata = (".git", ".gitignore", ".claude/.gitignore", ".claude/rules/.gitignore")
     ignore_status = plan_ignore_status(root, (*candidates, *LOCAL_IGNORE_RULES)) if any(
         (root / path).exists() or (root / path).is_symlink() for path in ignore_metadata
-    ) else (set(), set())
-    ignored, tracked = (set(candidates), set()) if ignore_status is None else ignore_status
+    ) else (set(), set(), set())
+    ignored, tracked, changed = (set(candidates), set(), set()) if ignore_status is None else ignore_status
     blocked = bool(inventory["conflicts"] or existing.intersection(
         {".claude/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"}
     ))
@@ -52,6 +61,8 @@ def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
     else:
         settings = render_settings(root, inventory, blocked=blocked, hooks=hooks, formatter=formatter,
                                    results=results)
+        if settings_path in changed:
+            settings = _local_changes(settings, results)
     # Hook scripts come before the settings: each exists by the time its registration is published.
     if "guard" in hooks:
         actions.append(render_guard(root, settings, ignored, results))
@@ -69,6 +80,7 @@ def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
                             "reason": "Ignore rules require manual review."})
         else:
             actions.append(plan_ignore_edit(root, ignored, results))
+    actions = [_local_changes(action, results) if action["path"] in changed else action for action in actions]
     for p in ((".mcp.json",) if hooks else (".claude/hooks/", ".mcp.json")):
         actions.append({"action": "deferred", "path": p, "reason": "Not implemented in the read-only preview."})
     payload = {
