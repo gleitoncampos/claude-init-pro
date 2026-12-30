@@ -101,7 +101,8 @@ def is_assignment(word):
 
 
 def is_redirection(word):
-    return bool(word) and set(word) <= set("<>&") and bool(set(word) & set("<>"))
+    # ">|" overrides noclobber; a lone "|" is a separator and never reaches here.
+    return bool(word) and set(word) <= set("<>&|") and bool(set(word) & set("<>"))
 
 
 def strip_redirections(words):
@@ -133,6 +134,10 @@ def strip_prefixes(words):
         name = posixpath.basename(words[0])
         if is_assignment(words[0]) or words[0] in RESERVED:
             words = words[1:]
+            continue
+        if words[0] == "function":
+            # "function NAME { ...; }": the body starts after the name.
+            words = words[2:]
             continue
         if name not in PREFIXES:
             break
