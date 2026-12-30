@@ -14,7 +14,8 @@ FORMAT_PATH = ".claude/hooks/format.py"
 NO_FORMATTER = "No supported local formatter detected; format hook not proposed."
 MULTIPLE_FORMATTERS = "Multiple supported local formatters detected; format hook not proposed."
 TEST_DIRECTORIES = ("test", "tests")
-TEST_EVIDENCE = {"package.json:scripts.test", "pyproject.toml:tool.pytest.ini_options", "pytest.ini"}
+TEST_EVIDENCE = {"package.json:scripts.test", "pyproject.toml:tool.pytest.ini_options", "pyproject.toml:tool.pytest",
+                 "pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini"}
 
 
 def _create(path, content, results):

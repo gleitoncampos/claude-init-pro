@@ -75,6 +75,24 @@ class PythonDetectionTests(unittest.TestCase):
         self.assertEqual([c["evidence"] for c in detect(self.root)["commands"]],
                          ["pytest.ini", "ruff.toml", "ruff.toml"])
 
+    def test_hidden_and_native_config_files_follow_tool_precedence(self):
+        self.write("pyproject.toml", "[tool.pytest]\n[tool.ruff]\n")
+        self.assertEqual([c["evidence"] for c in detect(self.root)["commands"]],
+                         ["pyproject.toml:tool.pytest", "pyproject.toml:tool.ruff",
+                          "pyproject.toml:tool.ruff"])
+        for path in (".pytest.ini", "pytest.ini", ".pytest.toml", "pytest.toml"):
+            self.write(path)
+            self.assertEqual(detect(self.root)["commands"][0]["evidence"], path)
+        for path in ("ruff.toml", ".ruff.toml"):
+            self.write(path)
+            self.assertEqual(detect(self.root)["commands"][1]["evidence"], path)
+
+    def test_pytest_toml_declares_python_stack(self):
+        self.write("pytest.toml")
+        self.assertIn({"kind": "stack", "value": "Python", "evidence": "pytest.toml",
+                       "confidence": "declared"}, detect(self.root)["facts"])
+        self.assertEqual(commands(self.root), ["pytest"])
+
     def test_conflicting_python_managers(self):
         inv = detect(FIX / "python-conflict")
         self.assertEqual(inv["commands"], [])
@@ -113,6 +131,15 @@ class PythonDetectionTests(unittest.TestCase):
     def test_python_tests_rule_uses_pytest(self):
         rule = next(a for a in plan(FIX / "python-uv")["actions"] if a["path"] == ".claude/rules/tests.md")
         self.assertIn("uv run pytest", rule["diff"])
+
+    def test_every_pytest_config_feeds_the_tests_rule(self):
+        (self.root / "tests").mkdir()
+        for path, body in (("pyproject.toml", "[tool.pytest]\n"), (".pytest.ini", ""),
+                           (".pytest.toml", ""), ("pytest.toml", "")):
+            with self.subTest(path=path):
+                self.write(path, body)
+                actions = {a["path"]: a["action"] for a in plan(self.root)["actions"]}
+                self.assertEqual(actions.get(".claude/rules/tests.md"), "propose_create")
 
     def test_secret_values_never_read(self):
         shutil.copytree(FIX / "python-uv", self.root, dirs_exist_ok=True)

@@ -2,6 +2,9 @@
 
 LOCK_MANAGERS = {"uv", "poetry", "pipenv"}
 PREFIXES = {"uv": "uv run ", "poetry": "poetry run "}
+# Dedicated config files in each tool's precedence order.
+PYTEST_FILES = ("pytest.toml", ".pytest.toml", "pytest.ini", ".pytest.ini")
+RUFF_FILES = (".ruff.toml", "ruff.toml")
 
 
 def python_signals(pyproject, present, lock_managers, fact, conflicts, limitations):
@@ -18,15 +21,11 @@ def python_signals(pyproject, present, lock_managers, fact, conflicts, limitatio
 
     # A dedicated file takes precedence over the pyproject.toml table, as in pytest and ruff.
     pytest_table = tool.get("pytest")
-    pytest = None
-    if present("pytest.ini"):
-        pytest = "pytest.ini"
-    elif isinstance(pytest_table, dict) and "ini_options" in pytest_table:
-        pytest = "pyproject.toml:tool.pytest.ini_options"
-    ruff = None
-    if present("ruff.toml"):
-        ruff = "ruff.toml"
-    elif "ruff" in tool:
+    pytest = next((p for p in PYTEST_FILES if present(p)), None)
+    if pytest is None and isinstance(pytest_table, dict):
+        pytest = "pyproject.toml:tool.pytest" + (".ini_options" if "ini_options" in pytest_table else "")
+    ruff = next((p for p in RUFF_FILES if present(p)), None)
+    if ruff is None and "ruff" in tool:
         ruff = "pyproject.toml:tool.ruff"
     if ruff:
         fact("formatter_signal", "ruff", ruff)
