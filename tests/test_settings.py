@@ -168,6 +168,15 @@ class SettingsTests(unittest.TestCase):
             {"allow": ["Bash(uv run *)"]},
             {"allow": ["Bash(py*)"]},
             {"allow": ["Bash(LC_ALL=C sudo make *)"]},
+            {"allow": ["Bash(uv --quiet run *)"]},
+            {"allow": ["Bash(npm --prefix . exec *)"]},
+            {"allow": ["Bash(kubectl -n prod exec *)"]},
+            {"allow": ["Bash(docker --context x run *)"]},
+            {"allow": ["Bash(docker compose run *)"]},
+            {"allow": ["Bash(docker compose exec *)"]},
+            {"allow": ["Bash(git -C. push *)"]},
+            {"allow": ["Bash(git --git-dir .git push *)"]},
+            {"allow": ["Bash(/usr/bin/timeout 5 *)"]},
         )
         for permissions in broad:
             with self.subTest(permissions=permissions):
@@ -178,7 +187,10 @@ class SettingsTests(unittest.TestCase):
                 self.assertEqual(json.loads(settings.read_text()), {"permissions": permissions})
         for allow in (["Bash(npm test)"], ["Bash(npm run test:*)"], ["Bash(python -m pytest *)"],
                       ["Bash(git status)"], ["Bash(git log *)"], ["Bash(npm run build *)"],
-                      ["Bash(bash --version)"], ["Bash(sh -c)"], ["Bash(git --version)"], ["Read(./src/**)"]):
+                      ["Bash(bash --version)"], ["Bash(sh -c)"], ["Bash(git --version)"], ["Read(./src/**)"],
+                      ["Bash(ls:*)"], ["Bash(cat *)"], ["Bash(grep *)"], ["Bash(rg *)"], ["Bash(pytest *)"],
+                      ["Bash(eslint *)"], ["Bash(prettier --write *)"], ["Bash(mkdir -p *)"], ["Bash(tree *)"],
+                      ["Bash(./scripts/test.sh *)"]):
             with self.subTest(allow=allow):
                 settings.write_text(json.dumps({"permissions": {"allow": allow, "defaultMode": "default"}}))
                 self.assertEqual(self.settings_actions()[0]["action"], "propose_modify")

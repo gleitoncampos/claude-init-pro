@@ -22,13 +22,18 @@ BASH_RULE = re.compile(r"Bash(?:\((.*)\))?", re.DOTALL)
 COMMAND_RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "busybox", "env", "sudo",
                    "doas", "su", "xargs", "eval", "exec", "command", "builtin", "nohup", "nice", "ionice",
                    "stdbuf", "timeout", "time", "chroot", "setsid", "flock", "watch", "find"}
-# Subcommands that run another command or a package fetched on demand.
-SUBCOMMAND_RUNNERS = {("npm", "exec"), ("npm", "x"), ("pnpm", "exec"), ("pnpm", "dlx"), ("yarn", "exec"),
-                      ("yarn", "dlx"), ("bun", "x"), ("uv", "run"), ("uv", "tool"), ("poetry", "run"),
-                      ("pipx", "run"), ("pdm", "run"), ("hatch", "run"), ("docker", "run"), ("docker", "exec"),
-                      ("kubectl", "exec")}
-# Git options before the subcommand, as in "git -C . push": dropped so the rule compares as "git push".
-GIT_GLOBAL_OPTIONS = re.compile(r"^git(?:\s+(?:-[Cc]\s+\S+|--\S+))+\s+")
+# Interpreters and tools that run code or reach the deny list from options alone: "python -c *",
+# "npx *", "git -c *" (aliases and core.pager run commands), "rm -Rf *". A version suffix is ignored.
+OPTION_RUNNERS = {"python", "pypy", "node", "nodejs", "deno", "bun", "php", "perl", "ruby", "lua", "luajit",
+                  "Rscript", "osascript", "npx", "pnpx", "bunx", "uvx", "git", "rm"}
+# Subcommands, anywhere before the wildcard, that run another command or a package fetched on demand.
+SUBCOMMAND_RUNNERS = {"npm": {"exec", "x"}, "pnpm": {"exec", "dlx"}, "yarn": {"exec", "dlx"}, "bun": {"x"},
+                      "uv": {"run", "tool"}, "poetry": {"run"}, "pipx": {"run"}, "pdm": {"run"},
+                      "hatch": {"run"}, "docker": {"run", "exec"}, "podman": {"run", "exec"},
+                      "kubectl": {"exec"}}
+# Git options taking a separate value; dropped with the other global options so "git -C . push" reads
+# as "git push".
+GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path"}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 BROAD_PERMISSIONS = ("Existing settings grant broad permissions (bypassPermissions, unrestricted Bash "
                      "or an allow rule the proposal would ask or deny); review them locally.")
@@ -44,7 +49,18 @@ def _bash_pattern(rule):
         return None
     pattern = (match.group(1) or "").strip()
     pattern = pattern[:-2] + " *" if pattern.endswith(":*") else pattern
-    return GIT_GLOBAL_OPTIONS.sub("git ", pattern)
+    words = pattern.split()
+    if words[:1] != ["git"]:
+        return pattern
+    rest = words[1:]
+    # A wildcard ends the options: "git -c *" keeps its "*".
+    while len(rest) > 1 and rest[0].startswith("-") and "*" not in rest[0]:
+        if rest[0] in GIT_VALUE_OPTIONS:
+            if "*" in rest[1]:
+                break
+            rest = rest[1:]
+        rest = rest[1:]
+    return " ".join(["git", *rest])
 
 
 def _runs_anything(pattern):
@@ -57,14 +73,15 @@ def _runs_anything(pattern):
     words = head.split()
     while words and ASSIGNMENT.match(words[0]):
         words = words[1:]
-    if not words:
-        # The wildcard is the program itself, as in "FOO=1 *".
+    if not words or (len(words) == 1 and not head[-1:].isspace()):
+        # The wildcard is the program or part of its name, as in "FOO=1 *" or "py*".
         return True
     program = PurePosixPath(words[0]).name
-    if program in COMMAND_RUNNERS or (program, *words[1:2]) in SUBCOMMAND_RUNNERS:
+    if program in COMMAND_RUNNERS or SUBCOMMAND_RUNNERS.get(program, set()) & set(words[1:]):
         return True
-    # Only options between the program and the wildcard: "py*", "find *", "git -c *", "rm -Rf *".
-    return all(word.startswith("-") for word in words[1:])
+    # Only options between an interpreter and the wildcard: "python3.12 *", "bash -c*", "git -c *".
+    return (re.sub(r"[\d.]+$", "", program) in OPTION_RUNNERS
+            and all(word.startswith("-") for word in words[1:]))
 
 
 def _broad_allow(rule, proposed):
