@@ -426,7 +426,7 @@ A skill (`SKILL.md`) orquestra: roda `detect.py` → mostra plano → pede aprov
 
 - SemVer no `plugin.json:version`; lembrar que fixar version congela o usuário nela até bump — então **bump a cada release** e changelog. Templates têm versão própria registrada no relatório de geração (não dentro dos arquivos gerados, §4.3). **[OFICIAL comportamento + RECOMENDAÇÃO]**
 - Caminho: desenvolvimento com `--plugin-dir` → marketplace próprio (repo git, pode ser privado) para time/comunidade → diretório Anthropic só quando estável. Instalação documentada: `/plugin marketplace add <repo>` + `/plugin install init-pro@<marketplace>`, ou `claude plugin install …` no shell. **[OFICIAL]**
-- Compatibilidade: declarar versão mínima do Claude Code testada (features usadas: skills com `disable-model-invocation`, rules `paths`, plugin namespacing) e falhar com mensagem clara abaixo dela. **[RECOMENDAÇÃO]** — **[NÃO VERIFICADO]** se há campo oficial de versão mínima no manifesto; se não houver, checar no script/skill.
+- Compatibilidade: declarar versão mínima do Claude Code testada (features usadas: skills com `disable-model-invocation`, rules `paths`, plugin namespacing) e falhar com mensagem clara abaixo dela. **[RECOMENDAÇÃO]** — Verificado no Claude Code 2.1.358 (2026-12-30): o campo oficial é `engines.claude-code` no `plugin.json`, com range semver; `claude plugin validate --strict` reprova valor inválido e `claude plugin install` avisa quando a versão instalada é menor (testado com `>=99.0.0` em marketplace de pasta local, que carrega o plugin mesmo assim).
 
 #### 5.4 Testes do plugin
 
@@ -496,7 +496,6 @@ A skill (`SKILL.md`) orquestra: roda `detect.py` → mostra plano → pede aprov
 - **Comportamento com `${VAR}` não definida em `.mcp.json`** (recusar parse vs. literal + aviso): **[CONFLITO]** entre fontes secundárias; desenho proposto é seguro nos dois casos.
 - **URL de `$schema` de settings** (`json.schemastore.org/...`): citada por comunidade, não confirmada como oficial Anthropic nas páginas abertas.
 - **Expansão exata de `$CLAUDE_PROJECT_DIR`** em comando de hook de projeto: aparece em trechos de índice (MCP/hooks), não confirmada na página aberta; validar na doc da versão-alvo e em fixture antes de embutir no template.
-- **Campo oficial de versão mínima** do Claude Code no `plugin.json`: não verificado; tratar compatibilidade no script/skill se não existir.
 - **Data de publicação do blog** “Using CLAUDE.md files”: página aberta sem data visível; comunidade indica 2025-11-25.
 - Tudo foi lido via **`index`** em 2026-12-17, sem janela live e sem instalar/executar o Claude Code: comportamento em runtime (ex. prompts de aprovação MCP, auto mode como padrão) é o que a doc afirma, não observação própria. Antes de codar templates, revalidar contra a versão instalada (`claude --version`, `claude plugin validate`, `/context`, `/hooks`, `/permissions`, `/mcp` numa fixture descartável).
 
