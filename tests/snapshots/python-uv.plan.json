@@ -1,0 +1,101 @@
+{
+  "actions": [
+    {
+      "action": "propose_create",
+      "diff": "--- /dev/null\n+++ CLAUDE.md\n@@ -0,0 +1,11 @@\n+# Project instructions\n+\n+<!-- init-pro:begin discovery -->\n+## Declared stack\n+- Python (source: `pyproject.toml`)\n+\n+## Declared project scripts\n+- `uv run pytest` (source: `pyproject.toml:tool.pytest.ini_options`; review before running)\n+- `uv run ruff check .` (source: `pyproject.toml:tool.ruff`; review before running)\n+- `uv run ruff format .` (source: `pyproject.toml:tool.ruff`; review before running)\n+<!-- init-pro:end -->\n",
+      "path": "CLAUDE.md",
+      "preconditions": {
+        "exists": false
+      },
+      "result_sha256": "83609549e1d4e59a8139822efea9dd6056db6d132b2b0f4204a82df91711ba71"
+    },
+    {
+      "action": "propose_create",
+      "diff": "--- /dev/null\n+++ .claude/rules/tests.md\n@@ -0,0 +1,9 @@\n+---\n+paths:\n+  - \"tests/**\"\n+---\n+# Project tests\n+\n+- Test directory evidence: `tests`.\n+- Proposed test command: `uv run pytest` (source: `pyproject.toml:tool.pytest.ini_options`). Review the declared script before running it.\n+- Keep regression tests tied to observable behavior.\n",
+      "path": ".claude/rules/tests.md",
+      "preconditions": {
+        "exists": false
+      },
+      "result_sha256": "1fe4c876399cd2b3f9f89b6328e3884b762f8f9f36547e30dd77b4c0f4db6b8a"
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/settings.json",
+      "reason": "No unambiguous Node.js evidence supports a settings proposal."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [
+      {
+        "command": "uv run pytest",
+        "evidence": "pyproject.toml:tool.pytest.ini_options",
+        "execution_review_required": true
+      },
+      {
+        "command": "uv run ruff check .",
+        "evidence": "pyproject.toml:tool.ruff",
+        "execution_review_required": true
+      },
+      {
+        "command": "uv run ruff format .",
+        "evidence": "pyproject.toml:tool.ruff",
+        "execution_review_required": true
+      }
+    ],
+    "conflicts": [],
+    "existing_configuration": [],
+    "facts": [
+      {
+        "confidence": "declared",
+        "evidence": "uv.lock",
+        "kind": "package_manager_signal",
+        "value": "uv"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml",
+        "kind": "stack",
+        "value": "Python"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml:tool.uv",
+        "kind": "package_manager_signal",
+        "value": "uv"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml:tool.ruff",
+        "kind": "formatter_signal",
+        "value": "ruff"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "tests",
+        "kind": "project_signal",
+        "value": "tests"
+      }
+    ],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "e7d61f5a391aa98bef1a0cd4d064c9a3bfe6b8443b58ccbe4bda216b849b74f5",
+  "schema_version": 1
+}

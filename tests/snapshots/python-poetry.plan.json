@@ -1,0 +1,70 @@
+{
+  "actions": [
+    {
+      "action": "propose_create",
+      "diff": "--- /dev/null\n+++ CLAUDE.md\n@@ -0,0 +1,9 @@\n+# Project instructions\n+\n+<!-- init-pro:begin discovery -->\n+## Declared stack\n+- Python (source: `pyproject.toml`)\n+\n+## Declared project scripts\n+- `poetry run pytest` (source: `pyproject.toml:tool.pytest.ini_options`; review before running)\n+<!-- init-pro:end -->\n",
+      "path": "CLAUDE.md",
+      "preconditions": {
+        "exists": false
+      },
+      "result_sha256": "51239b187129b4bb1de31c16e6d4511d42e18d80fad05b57213ad8f4e2a99eaf"
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/settings.json",
+      "reason": "No unambiguous Node.js evidence supports a settings proposal."
+    },
+    {
+      "action": "deferred",
+      "path": ".claude/hooks/",
+      "reason": "Not implemented in the read-only preview."
+    },
+    {
+      "action": "deferred",
+      "path": ".mcp.json",
+      "reason": "Not implemented in the read-only preview."
+    }
+  ],
+  "apply_available": false,
+  "inventory": {
+    "commands": [
+      {
+        "command": "poetry run pytest",
+        "evidence": "pyproject.toml:tool.pytest.ini_options",
+        "execution_review_required": true
+      }
+    ],
+    "conflicts": [],
+    "existing_configuration": [],
+    "facts": [
+      {
+        "confidence": "declared",
+        "evidence": "poetry.lock",
+        "kind": "package_manager_signal",
+        "value": "poetry"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml",
+        "kind": "stack",
+        "value": "Python"
+      },
+      {
+        "confidence": "declared",
+        "evidence": "pyproject.toml:tool.poetry",
+        "kind": "package_manager_signal",
+        "value": "poetry"
+      }
+    ],
+    "limitations": [
+      "Root-level known signals only; recursive inventory, gitignore and tracked-file inspection are not implemented.",
+      "No raw script bodies, secret files or existing Claude/MCP settings are read.",
+      "No target code is executed. A proposed package script can execute untrusted code if later run; review it first."
+    ],
+    "schema_version": 1,
+    "sensitive_path_presence": []
+  },
+  "mode": "dry-run",
+  "plan_sha256": "c0a27b021df7f33372f6d55b25e5d6f457594f397cc97c28d011482983720c72",
+  "schema_version": 1
+}

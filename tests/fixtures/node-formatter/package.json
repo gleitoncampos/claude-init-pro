@@ -1,0 +1,1 @@
+{"name":"node-formatter","packageManager":"npm@10.2.0","scripts":{"test":"node --test"},"devDependencies":{"prettier":"3.3.3"}}
