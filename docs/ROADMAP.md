@@ -7,7 +7,7 @@ Fonte de verdade técnica: [SPECIFICATION.md](SPECIFICATION.md), especialmente �
 - [x] Estrutura inicial do plugin, marketplace preliminar, detector e planner somente leitura.
 - [x] Fixtures e 11 testes unitários locais aprovados no bootstrap.
 - [x] Workflow de CI configurado para Python 3.11, 3.12 e 3.13.
-- [x] Fluxo Node.js validado em sessão real do Claude Code no Linux (dry-run, apply aprovado, segunda execução sem alterações); Python, projetos já configurados e recuperação após interrupção só por testes automáticos; macOS só com testes automáticos no CI.
+- [x] Fluxo Node.js validado em sessão real do Claude Code no Linux (dry-run, apply aprovado, segunda execução sem alterações; hooks `guard` e `format` aplicados e disparados pelo marketplace local); Python, projetos já configurados e recuperação após interrupção só por testes automáticos; macOS só com testes automáticos no CI.
 
 ## Planejamento por release
 
