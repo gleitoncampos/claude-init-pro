@@ -90,24 +90,25 @@ def _command_open(words, glued):
         runner = next((index for index, word in enumerate(rest) if word in SUBCOMMAND_RUNNERS[program]), None)
         if runner is None:
             # The subcommand itself is open: "npm:*", "npm --prefix . *", "docker compose *".
-            left = _skip_options(rest, SUBCOMMAND_GROUPS)
-            return not left or (glued and len(left) == 1)
-        after = _skip_options(rest[runner + 1:], ())
-        # docker and kubectl run in a container or pod named first: "docker exec app *".
-        if program in CONTAINER_RUNNERS:
-            after = _skip_options(after[1:], ())
-        return _command_open(after, glued)
+            return any(not left or (glued and len(left) == 1)
+                       for left in _skip_options(rest, SUBCOMMAND_GROUPS))
+        for after in _skip_options(rest[runner + 1:], ()):
+            # docker and kubectl run in a container or pod named first: "docker exec app *".
+            commands = _skip_options(after[1:], ()) if program in CONTAINER_RUNNERS else [after]
+            if any(_command_open(command, glued) for command in commands):
+                return True
+        return False
     # Only options between an interpreter and the wildcard: "python3.12 *", "bash -c*", "git -c *".
     return (re.sub(r"[\d.]+$", "", program) in OPTION_RUNNERS
             and all(word.startswith("-") for word in rest))
 
 
 def _skip_options(words, groups):
-    """Drop leading options and group words; an option without "=" takes the next word as its value."""
-    while words and (words[0].startswith("-") or words[0] in groups):
-        takes_value = words[0].startswith("-") and "=" not in words[0] and words[0] != "--"
-        words = words[2:] if takes_value and words[1:2] and not words[1].startswith("-") else words[1:]
-    return words
+    """Every remainder after leading options and group words, reading an option without "=" with and without a value."""
+    if not words or not (words[0].startswith("-") or words[0] in groups):
+        return [words]
+    takes_value = words[0].startswith("-") and "=" not in words[0] and words[0] != "--" and words[1:2]
+    return _skip_options(words[1:], groups) + (_skip_options(words[2:], groups) if takes_value else [])
 
 
 def _broad_allow(rule, proposed):

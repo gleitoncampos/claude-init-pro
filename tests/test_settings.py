@@ -194,6 +194,13 @@ class SettingsTests(unittest.TestCase):
             {"allow": ["Bash(uv run python *)"]},
             {"allow": ["Bash(uv run --with x *)"]},
             {"allow": ["Bash(npm --silent --prefix . *)"]},
+            {"allow": ["Bash(docker exec -it app uv run *)"]},
+            {"allow": ["Bash(docker compose exec -T app uv run *)"]},
+            {"allow": ["Bash(kubectl -n prod exec -it api uv run *)"]},
+            {"allow": ["Bash(docker exec -it app pnpm dlx *)"]},
+            {"allow": ["Bash(docker exec --privileged app timeout 5 *)"]},
+            {"allow": ["Bash(docker run --rm img timeout 30 *)"]},
+            {"allow": ["Bash(kubectl exec api -c app -- bash *)"]},
         )
         for permissions in broad:
             with self.subTest(permissions=permissions):
