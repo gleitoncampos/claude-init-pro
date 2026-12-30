@@ -5,4 +5,5 @@
 - Preview 0.1.0-dev somente leitura; não simular apply. Separar detector/planner/applier/validator; a skill orquestra, não edita livremente o alvo.
 - Documentação do projeto em português; código e identificadores em inglês.
 - Não criar hooks ativos do próprio plugin, MCP ativo, agentes genéricos ou commands legados.
-- Licença MIT, escolhida pelo mantenedor em 2026-12-23. Autor definitivo e versões Claude Code suportadas ficam para decisão antes da release. A identidade do manifesto é provisória.
+- Licença MIT, escolhida pelo mantenedor em 2026-12-23 e confirmada em 2026-12-30; o titular do `LICENSE` não muda. Versões Claude Code suportadas ficam para decisão antes da release.
+- Identidade da release, decidida pelo mantenedor em 2026-12-30: `author` em `plugin.json` e `owner` em `marketplace.json` são `Gleiton Campos` com `url` `https://github.com/gleitoncampos`, sem email. Nomes `init-pro` (plugin) e `claude-init-pro` (marketplace) mantidos.
