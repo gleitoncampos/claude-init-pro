@@ -1,5 +1,6 @@
 """End-to-end plan -> approval -> apply -> plan on copies of the fixtures."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -64,6 +65,24 @@ class ReleaseFlowTests(unittest.TestCase):
                 self.assertTrue(self.apply(root)["created"])
                 self.assert_settled(root)
 
+    def test_first_node_apply_writes_exactly_the_planned_artifacts(self):
+        root = self.fixture("node-app")
+        before = tree(root)
+        saved = plan(root)
+        expected = {a["path"]: a["result_sha256"] for a in saved["actions"]
+                    if a["action"] == "propose_create"}
+        self.assertEqual(set(expected), {"CLAUDE.md", ".claude/settings.json"})
+        approval = prepare_approval(root, saved)["approval_id"]
+        result = apply_changes(root, self.state, saved, approval)
+        self.assertEqual(sorted(result["created"]), sorted(expected))
+        self.assertEqual(result["modified"], [])
+        for path, digest in expected.items():
+            self.assertEqual(hashlib.sha256((root / path).read_bytes()).hexdigest(), digest, path)
+        after = tree(root)
+        self.assertEqual(set(after) - set(before), set(expected) | {".claude"})
+        self.assertEqual({path: after[path] for path in before}, before)
+        self.assert_settled(root)
+
     def test_manual_configuration_is_refused_without_writing(self):
         root = self.fixture("configured")
         before = tree(root)
@@ -104,6 +123,15 @@ class ReleaseFlowTests(unittest.TestCase):
         self.apply(root)
         self.assertFalse((root / ".claude/hooks").exists())
         self.assertNotIn("hooks", json.loads((root / ".claude/settings.json").read_text()))
+
+    def test_formatter_project_with_format_hook_refused(self):
+        root = self.fixture("node-formatter")
+        result = self.apply(root, hooks=("guard",))
+        self.assertIn(".claude/hooks/guard.py", result["created"])
+        self.assertFalse((root / ".claude/hooks/format.py").exists())
+        hooks = json.loads((root / ".claude/settings.json").read_text())["hooks"]
+        self.assertEqual(set(hooks), {"PreToolUse"})
+        self.assertNotIn("format.py", json.dumps(hooks))
 
     def run_script(self, name, *args):
         completed = subprocess.run([sys.executable, str(SCRIPTS / name), *args],
