@@ -4,7 +4,7 @@
 
 Compatibilidade: Claude Code 2.1.358, versão mínima declarada em `engines.claude-code`. Sessão real do Claude Code só no Linux (Ubuntu 26.04.1), com fixture Node.js: instalação por marketplace local de diretório, `/init-pro:init` com dry-run, apply aprovado e segunda execução sem alterações, hooks `guard` e `format` aplicados pelo marketplace local com Claude Haiku, que replanejou com `--hooks` (format reformatou `.js` com o prettier local; guard bloqueou `rm -rf .` dentro de `bash -c` e escrita em `.git/description`), e checklist `/context`, `/permissions`, `/hooks` e `/mcp`. macOS só com testes automáticos no CI (suíte e `claude plugin validate --strict`), sem sessão real. Windows não é suportado.
 
-- Scaffold de plugin e marketplace preliminar.
+- Plugin `init-pro` e marketplace `claude-init-pro`, instaláveis pelo GitHub (`claude plugin marketplace add` e `claude plugin install`, testado no Linux com Claude Code 2.1.358 em configuração isolada).
 - Detector estático e planner read-only de escopo limitado.
 - Contrato v1 validado para inventário e plano somente leitura, com hash canônico portável.
 - Evidências Node.js para gerenciadores de pacotes e formatadores declarados.
@@ -13,7 +13,7 @@ Compatibilidade: Claude Code 2.1.358, versão mínima declarada em `engines.clau
 - Propostas de merge limitado para a seção gerenciada de CLAUDE.md, permissões e regras locais de ignore.
 - Fixtures, testes unitários e workflow de CI.
 - Especificação original, roadmap e modelo de ameaças.
-- Apply experimental pela CLI Python para novos arquivos e modificações aprovadas, com backup privado, aprovação e recuperação. Guardrails de runtime ainda estão pendentes.
+- Apply pela CLI Python para novos arquivos e modificações aprovadas, com backup privado, aprovação e recuperação. Operações do init-pro com o mesmo estado são bloqueadas; editores externos não participam do bloqueio: nada deles é sobrescrito ou apagado, mas a disputa pode terminar em conflito.
 - Validação pós-apply dos arquivos escritos, com rollback em falha, e relatório com `validated`, `checklist` e `warnings`.
 - Comando `/init-pro:init` expõe preflight, apply após aprovação explícita e recover.
 - O `approval_id` passa a ser `<nonce>.<digest>`, novo a cada preflight e consumido pelo apply: reaplicar exige nova aprovação.

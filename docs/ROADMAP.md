@@ -1,10 +1,10 @@
 # Roadmap
 
-Fonte de verdade técnica: [SPECIFICATION.md](SPECIFICATION.md), especialmente §§ 2–7. A preview não equivale ao MVP.
+Fonte de verdade técnica: [SPECIFICATION.md](SPECIFICATION.md), especialmente §§ 2–7.
 
 ## Estado atual — 0.1.0
 
-- [x] Estrutura inicial do plugin, marketplace preliminar, detector e planner somente leitura.
+- [x] Estrutura inicial do plugin, marketplace, detector e planner somente leitura.
 - [x] Fixtures e 11 testes unitários locais aprovados no bootstrap.
 - [x] Workflow de CI configurado para Python 3.11, 3.12 e 3.13.
 - [x] Fluxo Node.js validado em sessão real do Claude Code no Linux (dry-run, apply aprovado, segunda execução sem alterações; hooks `guard` e `format` aplicados e disparados pelo marketplace local; em 3 sessões sem apply com Claude Haiku, 3/3 replanejaram com `--hooks` antes do preflight sem intervenção, e, com a regra de mostrar o novo plano no texto e perguntar, 3/3 o escreveram no texto antes do preflight, com os hooks resumidos e sem o diff deles); Python, projetos já configurados e recuperação após interrupção só por testes automáticos; macOS só com testes automáticos no CI.
@@ -84,7 +84,7 @@ Prioridade: P0 = bloqueador de release; P1 = entrega essencial da fase; P2 = evo
 
 A cobertura Python e genérica da [#27](https://github.com/gleitoncampos/claude-init-pro/issues/27) depende do contrato e do inventário e entra na matriz da [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14). A decisão de licença e identidade da [#28](https://github.com/gleitoncampos/claude-init-pro/issues/28) pode começar imediatamente e é pré-requisito da publicação na [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16).
 
-O smoke da preview em [#26](https://github.com/gleitoncampos/claude-init-pro/issues/26) pode começar em paralelo à [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4). Seu resultado é pré-requisito da validação do MVP completo em [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15). Ao concluir os primeiros templates, settings e hooks, validar cada artefato no Claude Code e registrar a versão e o resultado na issue correspondente. Repetir o fluxo integrado na validação do marketplace.
+O smoke antecipado em [#26](https://github.com/gleitoncampos/claude-init-pro/issues/26) pode começar em paralelo à [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4). Seu resultado é pré-requisito da validação do MVP completo em [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15). Ao concluir os primeiros templates, settings e hooks, validar cada artefato no Claude Code e registrar a versão e o resultado na issue correspondente. Repetir o fluxo integrado na validação do marketplace.
 
 [#4](https://github.com/gleitoncampos/claude-init-pro/issues/4) Contrato → [#5](https://github.com/gleitoncampos/claude-init-pro/issues/5) Inventário → [#6](https://github.com/gleitoncampos/claude-init-pro/issues/6) e [#7](https://github.com/gleitoncampos/claude-init-pro/issues/7) Detectores → [#8](https://github.com/gleitoncampos/claude-init-pro/issues/8) e [#9](https://github.com/gleitoncampos/claude-init-pro/issues/9) Templates → [#10](https://github.com/gleitoncampos/claude-init-pro/issues/10) Planner → [#11](https://github.com/gleitoncampos/claude-init-pro/issues/11) Apply → [#13](https://github.com/gleitoncampos/claude-init-pro/issues/13) e [#12](https://github.com/gleitoncampos/claude-init-pro/issues/12) Hooks → [#14](https://github.com/gleitoncampos/claude-init-pro/issues/14) Testes adversariais → [#15](https://github.com/gleitoncampos/claude-init-pro/issues/15) Validação real → [#16](https://github.com/gleitoncampos/claude-init-pro/issues/16) Release MVP.
 
