@@ -221,6 +221,8 @@ class GuardPlanTests(unittest.TestCase):
         without = plan(self.root)
         self.assertNotIn("hooks", self.created_json(self.action(without, ".claude/settings.json")))
         self.assertEqual(self.action(without, ".claude/hooks/")["action"], "deferred")
+        self.assertIn("--hooks", self.action(without, ".claude/hooks/")["reason"])
+        self.assertNotIn("Not implemented", json.dumps(without["actions"]))
         self.assertFalse(any(a["path"] == ".claude/hooks/guard.py" for a in without["actions"]))
         guarded = plan(self.root, hooks=("guard",))
         diff = self.action(guarded, ".claude/settings.json")["diff"]

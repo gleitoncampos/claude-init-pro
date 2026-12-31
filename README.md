@@ -21,7 +21,7 @@ cd /caminho/do/projeto
 claude --plugin-dir /caminho/claude-init-pro
 ```
 
-Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26.04, Python 3.14): `--plugin-dir`, plano dry-run, apply com e sem hooks, guard, format e permissões. Pelo marketplace local (`claude plugin marketplace add` e `claude plugin install`, escopo de projeto), sem `--plugin-dir`, a sessão carregou `/init-pro:init` e apresentou o plano dry-run sem alterar o alvo. Não testado no macOS.
+Na sessão, `/init-pro:init`. Testado no Claude Code 2.1.358 em Linux (Ubuntu 26.04, Python 3.14): `--plugin-dir`, plano dry-run, apply com e sem hooks, guard, format e permissões. Pelo marketplace local (`claude plugin marketplace add` e `claude plugin install`, escopo de projeto), sem `--plugin-dir`, a sessão carregou `/init-pro:init`, apresentou o plano dry-run sem alterar o alvo e, depois de aprovado, aplicou os hooks `guard` e `format`. Não testado no macOS.
 
 ## Instalação pelo marketplace
 

@@ -13,12 +13,12 @@
     {
       "action": "deferred",
       "path": ".claude/hooks/",
-      "reason": "Not implemented in the read-only preview."
+      "reason": "No hooks requested; replan with --hooks guard, --hooks format or --hooks guard,format to propose them."
     },
     {
       "action": "deferred",
       "path": ".mcp.json",
-      "reason": "Not implemented in the read-only preview."
+      "reason": "MCP configuration is not generated in 0.1.0."
     }
   ],
   "apply_available": false,
@@ -45,6 +45,6 @@
     "sensitive_path_presence": []
   },
   "mode": "dry-run",
-  "plan_sha256": "b99dad8bbf79cfc90b2aa2859b126fe17aae40bc81a2389d741d9dc23ce8643d",
+  "plan_sha256": "1350a1fe63372e71b0614310510aa334f692d2fee8b3d7aa47ae5eaf748e35e9",
   "schema_version": 1
 }
