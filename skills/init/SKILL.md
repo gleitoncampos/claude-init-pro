@@ -56,6 +56,8 @@ With no hook chosen, keep the plan from step 1. Otherwise replan with the chosen
 
 Replace `HOOKS` with `guard`, `format` or `guard,format`. Do not create or register hooks by any other means.
 
+After the replan, end your reply with the new plan written out in your text (the user may not see the command output) and ask whether to run the preflight. Do not run step 4 until the user answers.
+
 ## 4. Preflight
 
 Run the preflight only on a plan that matches the hook answer: if any hook was chosen, `STATE_DIR/plan.json` must be the step 3 replan, with `hooks_requested` listing exactly those hooks; if it is not, do step 3 first.

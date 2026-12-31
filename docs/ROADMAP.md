@@ -7,7 +7,7 @@ Fonte de verdade técnica: [SPECIFICATION.md](SPECIFICATION.md), especialmente �
 - [x] Estrutura inicial do plugin, marketplace preliminar, detector e planner somente leitura.
 - [x] Fixtures e 11 testes unitários locais aprovados no bootstrap.
 - [x] Workflow de CI configurado para Python 3.11, 3.12 e 3.13.
-- [x] Fluxo Node.js validado em sessão real do Claude Code no Linux (dry-run, apply aprovado, segunda execução sem alterações; hooks `guard` e `format` aplicados e disparados pelo marketplace local; em 3 sessões sem apply com Claude Haiku, 3/3 replanejaram com `--hooks` antes do preflight sem intervenção, mas o novo plano não foi mostrado antes do preflight); Python, projetos já configurados e recuperação após interrupção só por testes automáticos; macOS só com testes automáticos no CI.
+- [x] Fluxo Node.js validado em sessão real do Claude Code no Linux (dry-run, apply aprovado, segunda execução sem alterações; hooks `guard` e `format` aplicados e disparados pelo marketplace local; em 3 sessões sem apply com Claude Haiku, 3/3 replanejaram com `--hooks` antes do preflight sem intervenção, e, com a regra de mostrar o novo plano no texto e perguntar, 3/3 o escreveram no texto antes do preflight, com os hooks resumidos e sem o diff deles); Python, projetos já configurados e recuperação após interrupção só por testes automáticos; macOS só com testes automáticos no CI.
 
 ## Planejamento por release
 
