@@ -83,7 +83,7 @@ def plan_with_results(root: Path, hooks=()) -> tuple[dict, dict[str, bytes]]:
     actions = [_local_changes(action, results) if action["path"] in changed else action for action in actions]
     if not hooks:
         actions.append({"action": "deferred", "path": ".claude/hooks/",
-                        "reason": "No hooks requested; replan with --hooks guard, format or guard,format to propose them."})
+                        "reason": "No hooks requested; replan with --hooks guard, --hooks format or --hooks guard,format to propose them."})
     actions.append({"action": "deferred", "path": ".mcp.json", "reason": "MCP configuration is not generated in 0.1.0."})
     payload = {
         "schema_version": SCHEMA_VERSION,

@@ -26,7 +26,7 @@
     {
       "action": "deferred",
       "path": ".claude/hooks/",
-      "reason": "No hooks requested; replan with --hooks guard, format or guard,format to propose them."
+      "reason": "No hooks requested; replan with --hooks guard, --hooks format or --hooks guard,format to propose them."
     },
     {
       "action": "deferred",
@@ -96,6 +96,6 @@
     "sensitive_path_presence": []
   },
   "mode": "dry-run",
-  "plan_sha256": "660d014b49e2cb79cf0a5a11756bd3d43bd677aa002d4df9a22d61bbf8f058d3",
+  "plan_sha256": "640c1355d8dbf40f24b010228f06849dc62cd5e0a847bd02b60a6f91064953ba",
   "schema_version": 1
 }
