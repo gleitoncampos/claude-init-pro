@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-Compatibilidade: Claude Code 2.1.358, versão mínima declarada em `engines.claude-code`. Sessão real do Claude Code só no Linux (Ubuntu 26.04.1), com fixture Node.js: instalação por marketplace local de diretório, `/init-pro:init` com dry-run, apply aprovado e segunda execução sem alterações, hooks `guard` e `format` aplicados pelo marketplace local com Claude Haiku, que pulou o replan com `--hooks` e só replanejou quando pedido (format reformatou `.js` com o prettier local; guard bloqueou `rm -rf .` dentro de `bash -c` e escrita em `.git/description`), e checklist `/context`, `/permissions`, `/hooks` e `/mcp`. macOS só com testes automáticos no CI (suíte e `claude plugin validate --strict`), sem sessão real. Windows não é suportado.
+Compatibilidade: Claude Code 2.1.358, versão mínima declarada em `engines.claude-code`. Sessão real do Claude Code só no Linux (Ubuntu 26.04.1), com fixture Node.js: instalação por marketplace local de diretório, `/init-pro:init` com dry-run, apply aprovado e segunda execução sem alterações, hooks `guard` e `format` aplicados pelo marketplace local com Claude Haiku, que replanejou com `--hooks` mas foi ao preflight sem mostrar o novo plano (format reformatou `.js` com o prettier local; guard bloqueou `rm -rf .` dentro de `bash -c` e escrita em `.git/description`), e checklist `/context`, `/permissions`, `/hooks` e `/mcp`. macOS só com testes automáticos no CI (suíte e `claude plugin validate --strict`), sem sessão real. Windows não é suportado.
 
 - Scaffold de plugin e marketplace preliminar.
 - Detector estático e planner read-only de escopo limitado.
@@ -19,6 +19,7 @@ Compatibilidade: Claude Code 2.1.358, versão mínima declarada em `engines.clau
 - O `approval_id` passa a ser `<nonce>.<digest>`, novo a cada preflight e consumido pelo apply: reaplicar exige nova aprovação.
 - Hook PostToolUse de formatação opt-in (`--hooks format`): roda o único formatter local declarado (prettier, biome ou ruff) no arquivo editado, sem shell, com timeout de 20 s e sem desfazer a edição em caso de falha.
 - Plano sem hooks pedidos aponta `--hooks guard`, `--hooks format` ou `--hooks guard,format` em `.claude/hooks/`, e `.mcp.json` informa que não é gerado na 0.1.0.
+- `/init-pro:init` instrui o modelo a esperar a resposta sobre hooks e a só rodar o preflight num plano cujo `hooks_requested` corresponde à escolha. Em três sessões reais com Claude Haiku, sem apply e sem pedir o replan, as três replanejaram com `--hooks` antes do preflight; como rodaram já com a regra nova, não provam que ela era necessária. Em duas delas o modelo foi ao preflight sem mostrar o novo plano, e na terceira mostrou só um resumo: esse desvio continua.
 - Licença MIT.
 - Inventário recursivo `detect.py --filesystem`: não segue symlinks, só registra a presença de sensíveis, respeita regras de ignore e lê o índice Git isolado, recusando entradas com `..`.
 - Templates de `CLAUDE.md` (até 200 linhas, sem timestamp) e da rule de testes com `paths`, gerados só com evidência.

@@ -69,6 +69,9 @@ class SkillTests(unittest.TestCase):
                       '--hooks HOOKS > "STATE_DIR/plan.json")', step)
         self.assertIn("Do not create or register hooks by any other means.", step)
         self.assertNotIn("not implemented", text.split("## 2.", 1)[1].split("## 4.", 1)[0])
+        self.assertIn("Wait for the answer before any other step.", text.split("## 2.", 1)[1].split("## 3.", 1)[0])
+        preflight = text.split("## 4. Preflight", 1)[1].split("```", 1)[0]
+        self.assertIn("must be the step 3 replan, with `hooks_requested` listing exactly those hooks; if it is not, do step 3 first", preflight)
 
     def test_dry_run_forbids_recover(self):
         text = (BASE / "skills/init/SKILL.md").read_text(encoding="utf-8")
